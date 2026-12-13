@@ -83,6 +83,11 @@ _TABLE = re.compile(r'\b(FROM|JOIN|INTO|UPDATE) (users|sessions|limits|agents|le
 def connect(url):
     if not url.startswith(('postgresql://', 'postgres://')):
         raise ValueError('Expected a PostgreSQL connection URI')
+    # Drop only the integration marker, preserving libpq options and raw encoding.
+    base, _, query = url.partition('?')
+    if query:
+        kept = [pair for pair in query.split('&') if pair.partition('=')[0] != 'supa']
+        url = base + ('?' + '&'.join(kept) if kept else '')
     return Store(psycopg.connect(
         url, autocommit=True, prepare_threshold=None, row_factory=dict_row, connect_timeout=10,
     ))

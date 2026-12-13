@@ -94,6 +94,14 @@ class Postgres(unittest.TestCase):
             self.assertEqual([json.loads(r['body']) for r in rows],
                              json.loads((root / 'seed.json').read_text(encoding='utf-8')))
 
+    def test_supabase_url(self):
+        import postgres_store
+        for suffix in ('&supa=base', '&supa=base&application_name=studio%26supa%3Ddemo'):
+            with closing(postgres_store.connect(self.url + suffix)) as conn:
+                self.assertEqual(conn.execute('SELECT 1 AS ok').fetchone()['ok'], 1)
+                if 'application_name' in suffix:
+                    self.assertEqual(conn.execute('SHOW application_name').fetchone()['application_name'], 'studio&supa=demo')
+
     def test_owner(self):
         import secrets
         import postgres_store
