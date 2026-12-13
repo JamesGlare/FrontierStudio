@@ -1,0 +1,69 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net/pyodide/v0.27.7/full/pyodide.js https://cdn.jsdelivr.net/pyodide/v0.27.7/full/pyodide.asm.js; connect-src https://cdn.jsdelivr.net/pyodide/v0.27.7/full/; worker-src blob:; base-uri 'none'; form-action 'none'">
+<title>Isolated Python runner</title>
+<script>
+'use strict';
+// Embed only as <iframe sandbox="allow-scripts" src="/runner.html">.
+// Receive from the application at this document's URL origin, not from other frames.
+if (window !== parent && self.origin === 'null') {
+  const app = new URL(location.href).origin;
+  let cancel;
+  function boot() {
+    self.onmessage = async ({data: code, ports: [port]}) => {
+      self.onmessage = null;
+      const send = port.postMessage.bind(port);
+      let remaining = 32000;
+      const output = line => {
+        if (remaining <= 0) return;
+        const text = (line + '\n').slice(0, remaining);
+        remaining -= text.length;
+        send({text, done: false});
+        if (!remaining) send({text: '\n[Output limit reached]\n', done: false});
+      };
+      try {
+        const indexURL = 'https://cdn.jsdelivr.net/pyodide/v0.27.7/full/';
+        importScripts(indexURL + 'pyodide.js');
+        const py = await loadPyodide({indexURL, stdout: output, stderr: output});
+        await py.runPythonAsync(code);
+        send({text: '', done: true});
+      } catch (error) {
+        send({text: String(error).slice(-6000), done: true});
+      }
+    };
+  }
+  addEventListener('message', e => {
+    if (e.source !== parent || e.origin !== app || !e.data) return;
+    const {code, runId} = e.data;
+    if (!(typeof runId === 'string' && runId.length <= 128 || Number.isSafeInteger(runId)) || typeof code !== 'string') return;
+    const reply = (text, done) => parent.postMessage({runId, text, done}, app);
+    if (code.length > 200000) return reply('Code exceeds the size limit.', true);
+    if (cancel) cancel('Run superseded.');
+    let worker, channel, timer, url, finished = false;
+    const end = text => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timer);
+      worker?.terminate(); channel?.port1.close();
+      if (url) URL.revokeObjectURL(url);
+      cancel = null;
+      reply(text, true);
+    };
+    cancel = end;
+    try {
+      // Only fixed bootstrap code is compiled as JavaScript. User input is data.
+      url = URL.createObjectURL(new Blob(['(' + boot.toString() + ')()'], {type: 'text/javascript'}));
+      worker = new Worker(url);
+      channel = new MessageChannel();
+      channel.port1.onmessage = ({data}) => {
+        if (finished || typeof data?.text !== 'string' || typeof data.done !== 'boolean') return;
+        if (data.done) end(data.text); else reply(data.text, false);
+      };
+      worker.onerror = () => end('Python worker failed to load or stopped unexpectedly.');
+      timer = setTimeout(() => end('Run timed out (60 seconds).'), 60000);
+      worker.postMessage(code, [channel.port2]);
+    } catch (error) { end(String(error)); }
+  });
+}
+</script>

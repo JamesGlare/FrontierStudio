@@ -1,0 +1,581 @@
+"""Private Frontier workspace. Browser and agent credentials are never interchangeable."""
+
+import argparse
+import getpass
+import hashlib
+import json
+import os
+import re
+import secrets
+import sqlite3
+import time
+from contextlib import contextmanager
+from pathlib import Path
+
+from flask import Flask, abort, current_app, g, jsonify, request, send_from_directory
+from werkzeug.exceptions import HTTPException
+from werkzeug.security import check_password_hash, generate_password_hash
+
+ROOT = Path(__file__).resolve().parent
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY,email TEXT NOT NULL UNIQUE,pw TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS sessions(hash TEXT PRIMARY KEY,uid INTEGER NOT NULL REFERENCES users,expires INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS limits(key TEXT PRIMARY KEY,count INTEGER NOT NULL,expires INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS agents(hash TEXT PRIMARY KEY,uid INTEGER NOT NULL REFERENCES users,scopes TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS lessons(id TEXT PRIMARY KEY,uid INTEGER REFERENCES users,body TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS attempts(id TEXT PRIMARY KEY,uid INTEGER NOT NULL REFERENCES users,lesson_id TEXT NOT NULL REFERENCES lessons,data TEXT NOT NULL,revision INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS attempts_owner ON attempts(uid);
+CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,uid INTEGER NOT NULL REFERENCES users,attempt_id TEXT NOT NULL REFERENCES attempts,block_id TEXT NOT NULL,revision INTEGER NOT NULL,snapshot TEXT NOT NULL,claim TEXT REFERENCES agents,until INTEGER,proposal TEXT);
+CREATE INDEX IF NOT EXISTS jobs_owner ON jobs(uid,proposal,until);
+"""
+
+
+def db():
+    if "db" not in g:
+        if current_app.config['POSTGRES']:
+            import postgres_store
+            g.db = postgres_store.connect(current_app.config['DB'])
+            return g.db
+        g.db = sqlite3.connect(
+            current_app.config["DB"], timeout=10, isolation_level=None
+        )
+        g.db.row_factory = sqlite3.Row
+        g.db.execute("PRAGMA foreign_keys=ON")
+    return g.db
+
+
+@contextmanager
+def write():
+    conn = db()
+    if current_app.config['POSTGRES']:
+        with conn.write():
+            yield conn
+        return
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        yield conn
+        conn.commit()
+    finally:
+        if conn.in_transaction:
+            conn.rollback()
+
+
+def one(sql, *args):
+    return db().execute(sql, args).fetchone()
+
+
+def digest(s):
+    return hashlib.sha256(s.encode()).hexdigest()
+
+
+def create_user(email, password):
+    email = email.strip().lower()
+    if (
+        len(email) > 254
+        or not re.fullmatch(r"[^\s@]+@[^\s@]+", email)
+        or not 12 <= len(password) <= 1024
+    ):
+        raise ValueError("Valid email and password of 12–1024 characters required")
+    db().execute(
+        "INSERT INTO users(email,pw) VALUES(?,?)",
+        (email, generate_password_hash(password)),
+    )
+
+
+def issue_token(email, scopes):
+    user = one("SELECT id FROM users WHERE email=?", email.strip().lower())
+    if not user or not scopes or set(scopes) - {"assist", "publish"}:
+        raise ValueError("Unknown user or scope")
+    token = secrets.token_urlsafe(32)
+    db().execute(
+        "INSERT INTO agents VALUES(?,?,?)",
+        (digest(token), user["id"], ",".join(sorted(set(scopes)))),
+    )
+    return token
+
+
+def create_app(database=None, seed_path=None, secure=None):
+    app = Flask(__name__, static_folder=None)
+    target = database or os.environ.get("FRONTIER_DATABASE_URL")
+    pg = str(target).startswith(("postgres://", "postgresql://"))
+    if pg:
+        path = target
+    else:
+        if not database and target:
+            raise ValueError("Invalid FRONTIER_DATABASE_URL")
+        path = Path(
+            database
+            or os.environ.get(
+                "FRONTIER_DB", Path.home() / ".local/share/frontier/frontier.sqlite"
+            )
+        ).expanduser()
+        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        fd = os.open(path, os.O_CREAT | os.O_RDWR, 0o600)
+        try:
+            if os.fstat(fd).st_mode & 0o077:
+                raise PermissionError(
+                    "FRONTIER_DB must not be group/world accessible; use chmod 600"
+                )
+        finally:
+            os.close(fd)
+    app.config.update(
+        DB=str(path), POSTGRES=pg,
+        MAX_CONTENT_LENGTH=512 * 1024,
+        SECURE=(
+            os.getenv("FRONTIER_COOKIE_SECURE", "1") != "0"
+            if secure is None
+            else secure
+        ),
+        DUMMY_HASH=generate_password_hash(secrets.token_hex(24)),
+    )
+
+    @app.teardown_appcontext
+    def close_db(_err):
+        conn = g.pop("db", None)
+        if conn:
+            conn.close()
+
+    if not pg:
+        with app.app_context():
+            db().execute("PRAGMA journal_mode=WAL")
+            db().executescript(SCHEMA)
+            with write() as conn:
+                for lesson in json.loads(
+                    Path(seed_path or ROOT / "seed.json").read_text(encoding="utf-8")
+                ):
+                    conn.execute(
+                        "INSERT OR IGNORE INTO lessons VALUES(?,NULL,?)",
+                        (lesson["id"], json.dumps(lesson)),
+                    )
+
+    @app.errorhandler(HTTPException)
+    def errors(err):
+        return jsonify(error=err.description), err.code
+
+    @app.before_request
+    def guard():
+        if not request.path.startswith("/api/"):
+            return
+        agent = request.path.startswith("/api/agent/")
+        if request.method in ("POST", "PUT", "PATCH", "DELETE"):
+            if not agent or request.headers.get("Origin") is not None:
+                origin = os.environ.get("FRONTIER_ORIGIN") or request.host_url.rstrip(
+                    "/"
+                )
+                if request.headers.get("Origin") != origin:
+                    abort(403, "Origin mismatch")
+            if request.mimetype != "application/json":
+                abort(415, "JSON required")
+            if not isinstance(request.get_json(), dict):
+                abort(400, "JSON object required")
+        if agent or request.path == "/api/login":
+            return
+        row = one(
+            "SELECT uid FROM sessions WHERE hash=? AND expires>?",
+            digest(request.cookies.get("frontier_session", "")),
+            int(time.time()),
+        )
+        if not row:
+            abort(401, "Login required")
+        g.uid = row["uid"]
+
+    @app.after_request
+    def headers(res):
+        res.headers["X-Content-Type-Options"] = "nosniff"
+        res.headers["Referrer-Policy"] = "no-referrer"
+        if request.path.startswith("/api/"):
+            res.headers["Cache-Control"] = "no-store"
+            res.headers["Vary"] = "Cookie, Authorization"
+        return res
+
+    @app.post("/api/login")
+    def login():
+        body = request.get_json()
+        email = body.get("email")
+        pw = body.get("password")
+        if (
+            not isinstance(email, str)
+            or "\x00" in email
+            or len(email) > 254
+            or not isinstance(pw, str)
+            or len(pw) > 1024
+        ):
+            abort(400, "Invalid fields")
+        email = email.strip().lower()
+        now = int(time.time())
+        keys = [
+            ("email:" + digest(email), 5),
+            ("ip:" + digest(request.remote_addr or ""), 40),
+        ]
+        with write() as conn:
+            conn.execute("DELETE FROM limits WHERE expires<=?", (now,))
+            for key, limit in keys:
+                row = one("SELECT count FROM limits WHERE key=?", key)
+                if row and row["count"] >= limit:
+                    abort(429, "Try again later")
+            for key, _ in keys:
+                conn.execute(
+                    "INSERT INTO limits VALUES(?,1,?) ON CONFLICT(key) DO UPDATE SET count=count+1",
+                    (key, now + 300),
+                )
+        user = one("SELECT * FROM users WHERE email=?", email)
+        good = check_password_hash(user["pw"] if user else app.config["DUMMY_HASH"], pw)
+        if not good or not user:
+            abort(401, "Invalid credentials")
+        sid = secrets.token_urlsafe(32)
+        ttl = 43200
+        with write() as conn:
+            for key, _ in keys:
+                conn.execute(
+                    "UPDATE limits SET count=max(0,count-1) WHERE key=?", (key,)
+                )
+            conn.execute(
+                "DELETE FROM sessions WHERE expires<=? OR hash=?",
+                (now, digest(request.cookies.get("frontier_session", ""))),
+            )
+            conn.execute(
+                "INSERT INTO sessions VALUES(?,?,?)",
+                (digest(sid), user["id"], now + ttl),
+            )
+        res = jsonify(ok=True)
+        res.set_cookie(
+            "frontier_session",
+            sid,
+            max_age=ttl,
+            httponly=True,
+            secure=app.config["SECURE"],
+            samesite="Strict",
+        )
+        return res
+
+    @app.post("/api/logout")
+    def logout():
+        db().execute(
+            "DELETE FROM sessions WHERE hash=?",
+            (digest(request.cookies["frontier_session"]),),
+        )
+        res = jsonify(ok=True)
+        res.delete_cookie(
+            "frontier_session",
+            secure=app.config["SECURE"],
+            httponly=True,
+            samesite="Strict",
+        )
+        return res
+
+    @app.get("/api/library")
+    def library():
+        lessons = [
+            json.loads(r["body"])
+            for r in db().execute(
+                "SELECT body FROM lessons WHERE uid IS NULL OR uid=? ORDER BY rowid",
+                (g.uid,),
+            )
+        ]
+        attempts = [
+            attempt(r)
+            for r in db().execute(
+                "SELECT * FROM attempts WHERE uid=? ORDER BY rowid", (g.uid,)
+            )
+        ]
+        return jsonify(account_id=g.uid, lessons=lessons, attempts=attempts)
+
+    @app.get("/")
+    def index():
+        return send_from_directory(ROOT / "views", "index.html")
+
+    @app.get("/runner.html")
+    def runner():
+        return send_from_directory(ROOT / "views", "runner.html")
+
+    @app.post("/api/attempts")
+    def start_attempt():
+        lid = field_id("lesson_id")
+        aid = secrets.token_hex(16)
+        with write() as conn:
+            if not one(
+                "SELECT 1 FROM lessons WHERE id=? AND (uid IS NULL OR uid=?)",
+                lid,
+                g.uid,
+            ):
+                abort(404)
+            conn.execute("INSERT INTO attempts VALUES(?,?,?,'{}',0)", (aid, g.uid, lid))
+        return jsonify(
+            attempt={"id": aid, "lesson_id": lid, "data": {}, "revision": 0}
+        ), 201
+
+    @app.put("/api/attempts/<aid>")
+    def save(aid):
+        rev = revision()
+        data = request.json.get("data")
+        with write() as conn:
+            _row, blocks = owned(aid, rev)
+            if not isinstance(data, dict) or data.keys() - blocks.keys():
+                abort(400, "Unknown block")
+            for value in data.values():
+                if not isinstance(value, dict) or value.keys() - {
+                    "answer",
+                    "hints",
+                    "output",
+                }:
+                    abort(400, "Invalid block data")
+                for key in ("answer", "output"):
+                    if not isinstance(value.get(key, ""), str):
+                        abort(400, "Expected text")
+                if (
+                    type(value.get("hints", 0)) is not int
+                    or not 0 <= value.get("hints", 0) <= 10000
+                ):
+                    abort(400, "Invalid hints")
+            conn.execute(
+                "UPDATE attempts SET data=?,revision=revision+1 WHERE id=?",
+                (json.dumps(data), aid),
+            )
+            result = attempt(one("SELECT * FROM attempts WHERE id=?", aid))
+        return jsonify(attempt=result)
+
+    @app.post("/api/requests")
+    def request_help():
+        aid = field_id("attempt_id")
+        bid = field_id("block_id")
+        rev = revision()
+        share = request.json.get("share_output")
+        jid = secrets.token_hex(16)
+        if type(share) is not bool:
+            abort(400, "share_output must be boolean")
+        with write() as conn:
+            row, blocks = owned(aid, rev)
+            if bid not in blocks:
+                abort(400, "Unknown block")
+            value = json.loads(row["data"]).get(bid, {})
+            snap = {
+                "block": blocks[bid],
+                "answer": value.get("answer", blocks[bid].get("starter", "")),
+                "hints": value.get("hints", 0),
+            }
+            if share:
+                snap["output"] = value.get("output", "")
+            conn.execute(
+                "INSERT INTO jobs(id,uid,attempt_id,block_id,revision,snapshot) VALUES(?,?,?,?,?,?)",
+                (jid, g.uid, aid, bid, rev, json.dumps(snap)),
+            )
+        return jsonify(id=jid), 201
+
+    @app.get("/api/proposals")
+    def proposals():
+        aid = request.args.get("attempt_id", "")
+        owned(aid)
+        rows = db().execute(
+            "SELECT id,block_id,proposal AS text,revision FROM jobs WHERE uid=? AND attempt_id=? AND proposal IS NOT NULL ORDER BY rowid",
+            (g.uid, aid),
+        )
+        return jsonify(proposals=[dict(row) for row in rows])
+
+    @app.post("/api/agent/claim")
+    def claim():
+        agent = authorize("assist")
+        now = int(time.time())
+        with write() as conn:
+            row = one(
+                "SELECT * FROM jobs WHERE uid=? AND proposal IS NULL AND (claim IS NULL OR until<=?) ORDER BY rowid LIMIT 1",
+                agent["uid"],
+                now,
+            )
+            if not row:
+                return jsonify(request=None)
+            conn.execute(
+                "UPDATE jobs SET claim=?,until=? WHERE id=?",
+                (agent["hash"], now + 900, row["id"]),
+            )
+            result = {
+                "id": row["id"],
+                "block_id": row["block_id"],
+                "revision": row["revision"],
+                "snapshot": json.loads(row["snapshot"]),
+            }
+        return jsonify(request=result)
+
+    @app.post("/api/agent/requests/<jid>/proposal")
+    def submit(jid):
+        agent = authorize("assist")
+        text = request.json.get("text")
+        if not isinstance(text, str) or "\x00" in text or not text.strip() or len(text) > 32000:
+            abort(400, "Invalid proposal text")
+        with write() as conn:
+            row = one(
+                "SELECT * FROM jobs WHERE id=? AND uid=? AND claim=?",
+                jid,
+                agent["uid"],
+                agent["hash"],
+            )
+            if not row:
+                abort(404)
+            if row["proposal"] is not None or row["until"] <= time.time():
+                abort(409, "Closed or expired claim")
+            conn.execute("UPDATE jobs SET proposal=? WHERE id=?", (text, jid))
+        return jsonify(id=jid), 201
+
+    @app.post("/api/agent/lessons")
+    def publish():
+        agent = authorize("publish")
+        lesson = validated_lesson(request.json)
+        series = lesson["id"]
+        with write() as conn:
+            row = one(
+                "SELECT count(*) AS n FROM lessons WHERE uid=? AND json_extract(body,'$.series_id')=?",
+                agent["uid"],
+                series,
+            )
+            lesson.update(
+                id=secrets.token_hex(16), series_id=series, version=row["n"] + 1
+            )
+            conn.execute(
+                "INSERT INTO lessons VALUES(?,?,?)",
+                (lesson["id"], agent["uid"], json.dumps(lesson)),
+            )
+        return jsonify(lesson=lesson), 201
+
+    return app
+
+
+def authorize(scope):
+    auth = request.headers.get("Authorization", "")
+    if not auth.startswith("Bearer "):
+        abort(401, "Bearer token required")
+    row = one("SELECT * FROM agents WHERE hash=?", digest(auth[7:]))
+    if not row:
+        abort(401, "Invalid bearer token")
+    if scope not in row["scopes"].split(","):
+        abort(403, "Insufficient scope")
+    return row
+
+
+def validated_lesson(lesson):
+    fields = {"id", "title", "status", "topic"}
+
+    def texts(obj, keys):
+        return isinstance(obj, dict) and all(isinstance(obj.get(k), str) for k in keys)
+
+    def strings(values):
+        return isinstance(values, list) and all(isinstance(x, str) for x in values)
+
+    def identifier(value):
+        return re.fullmatch(
+            r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}", value
+        ) and value not in ("constructor", "prototype")
+
+    if (
+        not texts(lesson, fields)
+        or not identifier(lesson["id"])
+        or set(lesson) != fields | {"blocks"}
+    ):
+        abort(400, "Invalid lesson fields")
+    blocks = lesson["blocks"]
+    if not isinstance(blocks, list) or not 1 <= len(blocks) <= 128:
+        abort(400, "Invalid blocks")
+    seen = set()
+    for block in blocks:
+        req = {"id", "title", "prompt", "type", "starter"}
+        if (
+            not texts(block, req)
+            or not identifier(block["id"])
+            or block["id"] in seen
+            or set(block) - req - {"tests", "options", "hints"}
+        ):
+            abort(400, "Invalid block")
+        if (
+            not strings(block.get("hints"))
+            or not strings(block.get("options", []))
+            or not isinstance(block.get("tests", ""), str)
+        ):
+            abort(400, "Invalid block content")
+        seen.add(block["id"])
+    return dict(lesson)
+
+
+def field_id(key):
+    value = request.json.get(key)
+    if not isinstance(value, str) or not 1 <= len(value) <= 150:
+        abort(400, "Invalid " + key)
+    return value
+
+
+def revision():
+    rev = request.json.get("revision")
+    if type(rev) is not int or rev < 0:
+        abort(400, "Invalid revision")
+    return rev
+
+
+def owned(aid, rev=None):
+    row = one(
+        "SELECT a.*,l.body FROM attempts a JOIN lessons l ON l.id=a.lesson_id WHERE a.id=? AND a.uid=?",
+        aid,
+        g.uid,
+    )
+    if not row:
+        abort(404)
+    if rev is not None and row["revision"] != rev:
+        abort(409, "Attempt revision has changed")
+    return row, {b["id"]: b for b in json.loads(row["body"])["blocks"]}
+
+
+def attempt(row):
+    return {
+        "id": row["id"],
+        "lesson_id": row["lesson_id"],
+        "revision": row["revision"],
+        "data": json.loads(row["data"]),
+    }
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    commands = p.add_subparsers(dest="command", required=True)
+    commands.add_parser("create-user").add_argument("email")
+    issue = commands.add_parser("issue-token")
+    issue.add_argument("email")
+    issue.add_argument(
+        "--scope", action="append", choices=("assist", "publish"), required=True
+    )
+    commands.add_parser("revoke-tokens").add_argument("email")
+    serve = commands.add_parser("serve")
+    serve.add_argument("--port", type=int, default=8000)
+    args = p.parse_args()
+    app = create_app()
+    if args.command == "serve":
+        app.run(
+            host="127.0.0.1",
+            port=args.port,
+            debug=False,
+            use_reloader=False,
+            threaded=True,
+        )
+        return
+    with app.app_context():
+        try:
+            if args.command == "create-user":
+                pw = getpass.getpass("New password: ")
+                if pw != getpass.getpass("Confirm password: "):
+                    raise ValueError("Passwords differ")
+                create_user(args.email, pw)
+            elif args.command == "issue-token":
+                print(issue_token(args.email, args.scope))
+            else:
+                user = one(
+                    "SELECT id FROM users WHERE email=?", args.email.strip().lower()
+                )
+                if not user:
+                    raise ValueError("Unknown user")
+                with write() as conn:
+                    conn.execute(
+                        "UPDATE jobs SET claim=NULL,until=NULL WHERE uid=?",
+                        (user["id"],),
+                    )
+                    conn.execute("DELETE FROM agents WHERE uid=?", (user["id"],))
+        except (ValueError, sqlite3.IntegrityError) as err:
+            p.exit(2, str(err) + "\n")
+
+
+if __name__ == "__main__":
+    main()

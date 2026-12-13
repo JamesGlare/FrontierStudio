@@ -1,0 +1,133 @@
+"""PG_BINDIR=/path/to/postgres/bin python -m unittest test_postgres
+
+Only an ephemeral socket-only cluster is used; no configured database URL.
+"""
+
+import json
+import os
+import subprocess
+import tempfile
+import unittest
+from contextlib import closing
+from pathlib import Path
+from unittest.mock import patch
+from urllib.parse import urlencode
+
+
+@unittest.skipUnless(os.getenv('PG_BINDIR'), 'set PG_BINDIR for disposable Postgres')
+class Postgres(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        bins = Path(os.environ['PG_BINDIR'])
+        # Never let inherited libpq settings redirect our destructive fixture.
+        clean = {k: v for k, v in os.environ.items() if not k.startswith('PG')}
+        cls.enterClassContext(patch.dict(os.environ, clean, clear=True))
+        data = root / 'data'
+        subprocess.run(
+            [bins / 'initdb', '-D', data, '-U', 'postgres', '-A', 'trust',
+             '--no-locale', '-E', 'UTF8'], check=True, stdout=subprocess.DEVNULL,
+        )
+        ctl = [bins / 'pg_ctl', '-D', data, '-w', '-s']
+        subprocess.run(
+            ctl + ['-l', root / 'pg.log', '-o',
+                   f"-c listen_addresses='' -k '{root}'", 'start'], check=True,
+        )
+        cls.addClassCleanup(subprocess.run, ctl + ['stop', '-m', 'fast'], check=True)
+        cls.url = 'postgresql://postgres@/postgres?' + urlencode({'host': str(root)})
+
+    def setUp(self):
+        import postgres_store
+
+        with closing(postgres_store.connect(self.url)) as conn:
+            conn.execute('DROP SCHEMA IF EXISTS frontier_private CASCADE')
+
+    def run_http(self, name):
+        import app
+        import postgres_store
+        import test_app
+
+        factory = app.create_app
+
+        def create(path, seed, secure):
+            with closing(postgres_store.connect(self.url)) as conn:
+                conn.initialize(json.loads(seed.read_text()))
+            with patch.dict(os.environ, FRONTIER_DATABASE_URL=self.url, FRONTIER_DB=str(path)):
+                server = factory(secure=secure)
+            self.assertEqual(server.config['DB'], self.url)
+            return server
+
+        case = test_app.Platform(name)
+        self.addCleanup(case.doCleanups)
+        with patch.object(app, 'create_app', create):
+            case.debug()
+
+    def test_auth(self):
+        self.run_http('test_auth')
+
+    def test_attempt_cas(self):
+        self.run_http('test_private_attempt_cas')
+
+    def test_feedback(self):
+        self.run_http('test_feedback_defaults_to_starter_but_respects_cleared_answer')
+
+    def test_claim(self):
+        self.run_http('test_scoped_snapshot_and_proposal')
+
+    def test_versions(self):
+        self.run_http('test_published_versions')
+
+    def test_bootstrap(self):
+        import sys
+        import postgres_store
+
+        root = Path(__file__).resolve().parent
+        for _ in range(2):
+            subprocess.run(
+                [sys.executable, '-B', root / 'postgres_store.py'], check=True,
+                env=dict(os.environ, FRONTIER_DATABASE_URL=self.url),
+            )
+        with closing(postgres_store.connect(self.url)) as conn:
+            rows = conn.execute('SELECT body FROM lessons ORDER BY rowid')
+            self.assertEqual([json.loads(r['body']) for r in rows],
+                             json.loads((root / 'seed.json').read_text(encoding='utf-8')))
+
+    def test_seed(self):
+        import postgres_store
+
+        with closing(postgres_store.connect(self.url)) as conn:
+            lesson = {'id': 'seed', 'title': "100% ? ' ☃"}
+            conn.initialize([lesson])
+            conn.initialize([lesson])
+            rows = list(conn.execute('SELECT body FROM lessons ORDER BY rowid'))
+            self.assertEqual([json.loads(r['body']) for r in rows], [lesson])
+
+    def test_private(self):
+        import postgres_store
+
+        with closing(postgres_store.connect(self.url)) as conn:
+            conn.execute('CREATE ROLE anon')
+            conn.initialize([])
+            row = conn.execute(
+                "SELECT has_schema_privilege('anon','frontier_private','usage') AS access, "
+                "has_table_privilege('anon','frontier_private.users','select') AS readable, "
+                "to_regclass('public.users') AS exposed"
+            ).fetchone()
+            self.assertEqual(row, {'access': False, 'readable': False, 'exposed': None})
+
+    def test_rollback(self):
+        import postgres_store
+
+        with closing(postgres_store.connect(self.url)) as conn:
+            conn.initialize([])
+            sql = 'INSERT INTO users(email,pw) VALUES(?,?)'
+            args = ("a@b '? %s", 'not a password')
+            with self.assertRaises(ValueError):
+                with conn.write():
+                    conn.execute(sql, args)
+                    conn.execute(sql, args)
+            self.assertIsNone(conn.execute('SELECT id FROM users').fetchone())
+            conn.execute(sql, args)
+            self.assertEqual(conn.execute('SELECT email FROM users').fetchone()['email'], args[0])

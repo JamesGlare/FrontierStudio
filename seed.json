@@ -1,0 +1,173 @@
+[
+  {
+    "id": "the-missing-arm",
+    "title": "The Missing Arm",
+    "topic": "Off-policy evaluation",
+    "status": "available",
+    "blocks": [
+      {
+        "id": "decision",
+        "type": "text",
+        "title": "Which requests count?",
+        "prompt": "Fast served every difficult request. A frozen candidate would send those requests to Deep and easy ones to Fast. You have a mature binary success label only for the action served. Define success per currently opted-in request, name the incumbent, and state what must be true of the logged assignment probabilities.",
+        "starter": "",
+        "hints": []
+      },
+      {
+        "id": "weights",
+        "type": "math",
+        "title": "Give each match its weight",
+        "prompt": "For eligible request i let pᵢ be the logger’s probability of the target action, not necessarily of the served action. With overlap, wᵢ = 1{served = target} / pᵢ. Ordinary IPS = Σ(wᵢrᵢ) / n; ESS = (Σwᵢ)² / Σwᵢ². Here n counts every eligible request. If one of four requests matches with p = ¼ and succeeds, what are IPS and ESS?",
+        "starter": "",
+        "hints": [
+          "The other three requests count in n but have zero weight."
+        ]
+      },
+      {
+        "id": "estimator",
+        "type": "code",
+        "title": "Implement the estimator",
+        "prompt": "Implement estimate(rows) for (eligible, served, target, p_target, reward). Exclude ineligible rows first. Return (None, 0) for no eligible requests or any eligible p_target = 0. Otherwise return (ordinary IPS, ESS), with ESS = 0 when all weights vanish. Do not clip or normalize weights.",
+        "starter": "def estimate(rows):\n    raise NotImplementedError('Implement here without Copilot')",
+        "hints": [
+          "Accumulate n, weighted reward, weight and squared weight separately.",
+          "An unmatched request with positive propensity is supported; an eligible request with zero propensity is not."
+        ],
+        "tests": "def check(f):\n    cases = [ # label, eligible/action/target/p_target/reward rows, (IPS, ESS)\n        ('empty', [], (None, 0)),\n        ('withdrawn only', [(False,1,1,0,1)], (None,0)),\n        ('certain match', [(True,0,0,1,1)], (1,1)),\n        ('supported, no observed match', [(True,1,0,.2,1)], (0,0)),\n        ('one unsupported context', [(True,1,1,1,1),(True,0,1,0,0)], (None,0)),\n        ('unclipped IPS', [(True,1,1,.25,1)], (4,1)),\n        ('unequal weights and zero reward', [(True,1,1,.25,0),(True,0,0,.5,1),(True,1,0,.1,1)], (2/3,36/20)),\n        ('withdrawal before support check', [(False,1,0,0,1),(True,1,1,1,0)], (0,1)),\n    ]\n    for label, rows, expected in cases:\n        v, e = f(rows)\n        assert (v is None if expected[0] is None else v is not None and abs(v-expected[0])<1e-10) and abs(e-expected[1])<1e-10, label\n    print(f'{len(cases)} cases passed')\ncheck(estimate)\n"
+      },
+      {
+        "id": "audit",
+        "type": "code",
+        "title": "Compare three historical routers",
+        "prompt": "Paste your estimator into the marked function. Run the same synthetic requests under routine, rare and never exploration. Within each row compare IPS to incumbent success and the match-only mean. What do hard matches and ESS tell you that the point estimate does not?",
+        "starter": "from random import Random\nfrom statistics import mean\n\ndef trace(hard_deep_p, seed=410):\n    rng = Random(seed)\n    rows = []\n    for _ in range(4000):\n        consent, hard, draw, outcome = [rng.random() for _ in range(4)]\n        target = int(hard < .35)  # 0 = Fast, 1 = Deep\n        p_deep = hard_deep_p if target else .15\n        action = int(draw < p_deep)\n        success_p = ((.86, .88), (.27, .73))[target][action]\n        rows.append((consent >= .10, action, target,\n                     p_deep if target else 1-p_deep, int(outcome < success_p)))\n    return rows\n\n# Same requests and random draws, three different historical logging policies.\nlogs = {name: trace(p) for name, p in [('routine', .25), ('rare', .01), ('never', 0)]}\nassert logs['rare'] == trace(.01)\nprint('eligible requests:', sum(r[0] for r in logs['routine']))\n\ndef estimate(rows):\n    raise NotImplementedError('Implement here without Copilot')\n\nfor name, rows in logs.items():\n    eligible = [r for r in rows if r[0]]\n    matches = [r for r in eligible if r[1] == r[2]]\n    ips, ess = estimate(rows)\n    print(name, dict(incumbent=mean(r[4] for r in eligible),\n                     match_only=mean(r[4] for r in matches), candidate=ips,\n                     ess=round(ess, 1), hard_matches=sum(r[2] for r in matches),\n                     hard_requests=sum(r[2] for r in eligible)))",
+        "hints": [
+          "The incumbent differs between rows. Do not compare the candidate under one logger with a different incumbent.",
+          "A small nonzero propensity permits estimation, but a handful of matches can dominate it."
+        ]
+      },
+      {
+        "id": "support",
+        "type": "quiz",
+        "title": "What does dropping the hard slice buy?",
+        "prompt": "Production never sends difficult requests to Deep. You drop those requests and report candidate success. Which population does that estimate describe?",
+        "starter": "",
+        "hints": [
+          "More logs from the same deterministic router cannot add a missing arm."
+        ],
+        "options": [
+          "Eligible requests in supported contexts only",
+          "Every eligible request, provided the log is large",
+          "Only requests for which the served model succeeded"
+        ]
+      },
+      {
+        "id": "canary",
+        "type": "text",
+        "title": "Make the release call",
+        "prompt": "You may randomize up to 2% of eligible difficult requests to Deep; Fast and Deep share a queue. Give a 90-second canary recommendation, not a fleet launch. Specify the randomization unit and control, assignment probabilities and model versions to log, and a rollback window with minimum traffic for p99 latency above 900 ms. Quality labels mature after 48 hours: what gate would justify expanding?",
+        "starter": "",
+        "hints": [
+          "Watch both arms and the shared queue. Low-volume latency does not establish full-load capacity."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "rollout-selection",
+    "title": "The Missing Hard Prompts",
+    "topic": "Rollout selection",
+    "status": "available",
+    "blocks": [
+      {
+        "id": "admission",
+        "type": "text",
+        "title": "Count the requests that disappeared",
+        "prompt": "A scheduler doubles completions per hour and raises mean verifier reward. Before shipping, ask which admitted prompts stopped finishing. Compare the same arrivals at two deadlines, then split by prompt length.",
+        "starter": "",
+        "hints": []
+      },
+      {
+        "id": "utility",
+        "type": "code",
+        "title": "Measure delivered utility",
+        "prompt": "Implement per_request(rows, deadline). Each admitted row is (length band, latency, reward). Count every row once: a completion at or before the deadline delivers its reward; a timeout delivers zero. Return None if empty.",
+        "starter": "from random import Random\nfrom statistics import mean\nrng = Random(41)\nrows = []\nfor i in range(4000):\n    band = rng.choice(['short','long'])\n    latency = rng.uniform(1, 8) if band == 'short' else rng.uniform(6, 18)\n    outcome = int(rng.random() < (0.85 if band == 'short' else 0.35))\n    rows.append((band, latency, outcome))\n# Same prompts, same policy; replay two serving deadlines.\nfor deadline in (20, 9):\n    kept = [y for _, t, y in rows if t <= deadline]\n    print(deadline, 'completion rate', round(len(kept)/len(rows), 3), 'reward among completed', round(mean(kept), 3))\n\ndef per_request(rows, deadline):\n    raise NotImplementedError(\"Your implementation here\")",
+        "hints": [
+          "A timeout is zero product utility, not proof the answer would have been wrong."
+        ],
+        "tests": "assert per_request([], 3) is None\nassert per_request([('short',3,1),('long',4,1)],3) == 0.5\nassert per_request([('short',1,0)],3) == 0\nfor band in ('short','long'):\n    group = [r for r in rows if r[0] == band]\n    print(band, [per_request(group, d) for d in (20,9)])"
+      }
+    ]
+  },
+  {
+    "id": "paraphrase-holdout",
+    "title": "The Paraphrase Holdout",
+    "topic": "Feedback evaluation",
+    "status": "available",
+    "blocks": [
+      {
+        "id": "siblings",
+        "type": "text",
+        "title": "New IDs, familiar tasks",
+        "prompt": "Five rewrites of one prompt have distinct event IDs. Your goal is to predict preferences on new task families. Why could a model score well on an event-level holdout yet fail that goal?",
+        "starter": "",
+        "hints": []
+      },
+      {
+        "id": "partition",
+        "type": "code",
+        "title": "Separate families, not just votes",
+        "prompt": "Implement `partition` in one pass. Return `(train, test)` as lists of original rows, in input order. Event IDs are unique. Exclude unconsented events and withdrawn families from both lists. For reserved families, only the anchor (`id % 5 == 0`) enters test; drop their other variants. Put all other eligible events in train. Never replace a missing anchor or mutate the input. State time and auxiliary space costs separately from output storage.",
+        "starter": "from typing import NamedTuple\nfrom random import Random\nfrom statistics import mean\n\nclass Vote(NamedTuple):\n    id: int\n    family: int\n    consent: bool  # permission for this use at collection time\n    detail: int    # 1 = detailed answer preferred; 0 = concise preferred\n\ndef fixture(seed=27):\n    rng = Random(seed)\n    rows = []\n    for family in range(120):\n        preference = rng.randrange(2)\n        for variant in range(5):\n            rows.append(Vote(5*family+variant, family, rng.random() > .08,\n                             preference ^ int(rng.random() < .06)))\n    rng.shuffle(rows)\n    return rows\n\nrows = fixture()\nwithdrawn = {7, 19, 33}  # synthetic family-wide removal tickets\nheld = frozenset(range(0, 120, 3))  # frozen before training\nprint(len(rows), 'votes;', len(held), 'reserved families')\n\ndef partition(rows, held, withdrawn):\n    raise NotImplementedError('Your implementation here')",
+        "hints": [
+          "Filter consent and withdrawal before deciding where a vote belongs."
+        ],
+        "tests": "def check(split):\n    a = Vote(0,0,True,1); twin = Vote(1,0,True,0)\n    b = Vote(6,1,True,0); c = Vote(5,1,True,1)\n    optout = Vote(10,2,False,1); deleted = Vote(15,3,True,0)\n    cases = [\n        ('empty', [], {0}, set(), ([], [])),\n        ('mixed/order', [b,twin,a,c], {0}, set(), ([b,c], [a])),\n        ('missing anchor', [twin], {0}, set(), ([], [])),\n        ('consent in both arms', [optout,c._replace(consent=False)], {2}, set(), ([], [])),\n        ('withdrawal in both arms', [deleted,b], {3}, {1,3}, ([], [])),\n        ('anchor order', [deleted,a], {0,3}, set(), ([], [deleted,a])),\n    ]\n    for name, data, reserved, removed, expected in cases:\n        before = data.copy()\n        assert split(data, reserved, removed) == expected, name\n        assert data == before, name + ': input modified'\n    print(len(cases), 'contract cases passed')\n\ncheck(partition)"
+      }
+    ]
+  },
+  {
+    "id": "warm-or-idle",
+    "title": "Warm or Idle?",
+    "topic": "KV-cache routing",
+    "status": "available",
+    "blocks": [
+      {
+        "id": "queue",
+        "type": "text",
+        "title": "Price a cache hit",
+        "prompt": "One replica holds the prefix but has a queue. Another is idle and cold. Sketch arrival, start of prefill, first token and release. Which delay can erase the value of the hit?",
+        "starter": "",
+        "hints": []
+      },
+      {
+        "id": "route",
+        "type": "code",
+        "title": "Choose a feasible replica",
+        "prompt": "KV pages at dispatch, after queued reservations; it already excludes pinned prefixes. `cached_tokens` is a validated, page-aligned matching prefix for this request, between zero and `prompt`. Inputs are nonnegative integers; prompt and output reservation are positive. Each page holds 16 tokens.\n\nA feasible replica can reserve the uncached prompt plus the entire output cap, rounded up together to whole pages. First token arrives 2 ms after prefill; prefill costs 1 ms per uncached token. From feasible replicas select the earliest predicted first token, breaking ties by smallest ID. Return the ID or `None`. Never modify the input. Explain why output length appears in one decision but not the other.",
+        "starter": "def route(now, prompt, output_cap, replicas):\n    raise NotImplementedError('Implement here without Copilot')",
+        "hints": [
+          "First check page capacity. Among feasible replicas compare first-token time, then ID."
+        ],
+        "tests": "cases = [ # label, (now, prompt, cap, replicas), expected ID\n    ('empty', (0, 16, 1, []), None),\n    ('one token spills', (0, 16, 1, [(2,0,0,1)]), None),\n    ('exact fit after reuse', (0, 31, 1, [(4,0,16,1)]), 4),\n    ('full hit still needs output', (0,16,1,[(0,0,16,0),(1,0,0,2)]), 1),\n    ('cold beats queued hit', (10,32,1,[(0,45,32,1),(3,2,0,3)]), 3),\n    ('warm worth waiting', (10,32,1,[(0,40,32,1),(3,2,0,3)]), 0),\n    ('both idle; tie by ID', (90,16,1,[(8,0,0,2),(2,40,0,2)]), 2),\n]\nfor label, args, expected in cases:\n    before = tuple(args[-1]); got = route(*args)\n    assert got == expected and before == tuple(args[-1]), (label, got, expected)\nprint(f'{len(cases)} routing checks passed')"
+      }
+    ]
+  },
+  {
+    "id": "shared-queue",
+    "title": "When Does a Canary Stop Predicting the Fleet?",
+    "topic": "Shared-queue interference",
+    "status": "planned",
+    "blocks": [
+      {
+        "id": "future",
+        "type": "text",
+        "title": "Next question",
+        "prompt": "At 2% exposure, Deep improves task success without moving p99. At 50%, Fast slows down too. How would you design a staged experiment that distinguishes the model’s benefit from congestion it imposes on other requests?",
+        "starter": "",
+        "hints": []
+      }
+    ]
+  }
+]
