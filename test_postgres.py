@@ -94,6 +94,28 @@ class Postgres(unittest.TestCase):
             self.assertEqual([json.loads(r['body']) for r in rows],
                              json.loads((root / 'seed.json').read_text(encoding='utf-8')))
 
+    def test_owner(self):
+        import secrets
+        import postgres_store
+        from studio_host import hosted_app
+        origin = 'https://studio.example.test'
+        with patch.dict(os.environ, {'VERCEL_ENV':'production','POSTGRES_URL':self.url,'FRONTIER_ORIGIN':origin}, clear=True):
+            c = hosted_app().test_client()
+            with c.get('/setup', base_url=origin) as page:
+                self.assertEqual(page.status_code, 200)
+            with closing(postgres_store.connect(self.url)) as conn:
+                code = conn.execute(Path('owner.sql').read_text()).fetchone()['setup_code']
+            details = dict(email='owner@example.test',password=secrets.token_urlsafe(24))
+            def submit(key):
+                return c.post('/setup',base_url=origin,headers={'Origin':origin},json=dict(details,code=key))
+            self.assertEqual(submit('\ud800').status_code,400)
+            self.assertEqual(submit('0'*64).status_code,403)
+            self.assertEqual(submit(code).status_code,201)
+            self.assertEqual(submit(code).status_code,403)
+            c=hosted_app().test_client()
+            self.assertEqual(c.post('/api/login',base_url=origin,headers={'Origin':origin},json=details).status_code,200)
+            self.assertEqual(len(c.get('/api/library',base_url=origin).json['lessons']),len(json.loads(Path('seed.json').read_text())))
+
     def test_seed(self):
         import postgres_store
 
