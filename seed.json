@@ -1,5 +1,148 @@
 [
   {
+    "id": "rl-foundations-v1",
+    "title": "RL Foundations · Is binary RL just SFT?",
+    "status": "available",
+    "topic": "LLM post-training · 45 min · Policy gradients / entropy collapse",
+    "blocks": [
+      {
+        "id": "predict",
+        "type": "text",
+        "title": "01 · You throw away the failures",
+        "prompt": "Two trainers sample the same eight completions. Two pass a binary verifier. A uses vanilla REINFORCE, B does supervised fine-tuning (SFT) on the two passes. Both sum token log probabilities per response. Before doing algebra, predict: what would you have to inspect to tell whether their next gradients are identical?",
+        "starter": "My prediction: ",
+        "hints": [
+          "Think about what each trainer divides by.",
+          "Does the RL trainer subtract anything from its reward?"
+        ]
+      },
+      {
+        "id": "mdp",
+        "type": "text",
+        "title": "02 · From a bandit to a language model",
+        "prompt": "A bandit takes one action and receives a reward. In an episodic Markov decision process the policy acts repeatedly; the return is the sum of future rewards. Treat a whole completion as one action, then unpack it into tokens. With a fixed prompt, deterministic prefix extension, no discount and only a terminal verifier, what return does the first token see? Does it follow that it caused the outcome?",
+        "starter": "State: \nAction: \nTransition: \nTermination: \nReturn: \nCredit assignment: ",
+        "hints": [
+          "Include the generated prefix in the state and EOS in the action space.",
+          "V is expected return from a state. Q conditions on the next action as well. What does Q − V measure?"
+        ]
+      },
+      {
+        "id": "derive",
+        "type": "math",
+        "title": "03 · Derive the policy gradient",
+        "prompt": "Fix x. Let pθ(y) be the probability of the entire answer, including EOS, and r(y) a fixed 0/1 verifier. Assume finite horizon and positive probabilities. Complete the derivation in ascent form. First move the derivative inside the sum. Then express it as an expectation and expand the score over tokens.",
+        "starter": "\\begin{aligned}J_x&=\\sum_y p_\\theta(y)r(y)\\\\ \\nabla J_x&=\\;?\\\\ \\nabla\\log p_\\theta(y)&=\\;?\\end{aligned}",
+        "hints": [
+          "\\nabla p=p\\,\\nabla\\log p",
+          "p_\\theta(y)=\\prod_t\\pi_\\theta(y_t\\mid x,y_{<t})",
+          "\\nabla J_x=\\mathbb E_{y\\sim p_\\theta}[r(y)\\nabla\\log p_\\theta(y)]"
+        ]
+      },
+      {
+        "id": "filter",
+        "type": "math",
+        "title": "04 · Prove it, then break it",
+        "prompt": "Let sᵢ be the sequence score vector. K of N on-policy samples pass. Compare the two estimators below on the same frozen batch, before any optimiser step. Find the scalar c, handle K=0, then compare the population gradient to the expected score conditional on success. Treat selected samples as fixed during SFT.",
+        "starter": "\\begin{aligned}g_R&=N^{-1}\\sum_i r_i s_i\\\\g_S&=K^{-1}\\sum_{i:r_i=1}s_i\\\\g_R&=c\\,g_S,\\quad c=?\\end{aligned}",
+        "hints": [
+          "\\sum_i r_i s_i=\\sum_{i:r_i=1}s_i",
+          "c=K/N\\quad(K>0)",
+          "\\mathbb E[s\\mid r=1,x]=\\nabla\\log J_x\\quad(J_x>0)"
+        ]
+      },
+      {
+        "id": "gradient",
+        "type": "code",
+        "title": "05 · Implement both estimators · 10 min",
+        "prompt": "Each row is (binary reward, sequence score vector). Return (RL mean over all rows, SFT mean over accepted rows). Use None for undefined SFT. Assume a nonempty batch with consistent vector dimension. Do not silently average over tokens. Try an all-failure batch before Run tests.",
+        "starter": "def gradients(rows):\n    # Return two lists, or a list and None.\n    raise NotImplementedError\n",
+        "hints": [
+          "Accumulate one number per parameter, not per example.",
+          "Separate the vector sum from its two denominators.",
+          "Try zip(*vectors) or a zero-filled accumulator."
+        ],
+        "tests": "for rows, expected in [\n ([(1,[2,0]),(0,[9,8]),(1,[0,4]),(0,[-1,0])],([.5,1],[1,2])),\n ([(0,[8,-1])],([0,0],None)),\n ([(1,[1]),(1,[-3])],([-1],[-1])),\n ([(1,[-1,2,0]),(0,[5,6,9])],([-.5,1,0],[-1,2,0]))]:\n    got=gradients(rows)\n    assert got==expected,(got,expected)\nprint('PASS · four batches')"
+      },
+      {
+        "id": "weight",
+        "type": "quiz",
+        "title": "06 · Easy prompts get more votes",
+        "prompt": "Sample ten answers per prompt. Easy has nine passes whose mean score is (1,0); hard has one with score (0,1). Which direction does SFT take if you average accepted scores WITHIN each prompt and then weight prompts equally? Compare with pooling successes. Explain your choice below.",
+        "starter": "",
+        "hints": [
+          "How many times does the hard prompt enter each average?",
+          "Equal prompt weights give direction (1,1); pooling gives (9,1). This changes direction, not just scale."
+        ],
+        "options": [
+          "(9,1)",
+          "(1,1)",
+          "(1,9)"
+        ]
+      },
+      {
+        "id": "baseline",
+        "type": "text",
+        "title": "07 · Why failures come back",
+        "prompt": "With a detached action-independent baseline b(x), REINFORCE weights each sample by r−b. For b=0.4 write both weights. Why can the expected gradient stay the same even though the batch update changes? What if you estimate b with a group mean including the sample itself?",
+        "starter": "Success: \nFailure: \nExpectation: \nFinite group: ",
+        "hints": [
+          "The expected score under its own policy is the derivative of total probability.",
+          "For IID samples, the self term in the group mean contributes 1/G of the expected reward-weighted score. Contrast leave-one-out.",
+          "A group with identical rewards has zero centered signal. PPO clipping, reference KL and multiple epochs on fixed data are also outside the simple identity."
+        ]
+      },
+      {
+        "id": "entropy",
+        "type": "code",
+        "title": "08 · Catch collapse at a decision point · 10 min",
+        "prompt": "Two reasoning strategies A and B pass the training verifier. C fails. Only B transfers to a hard holdout. Compute H in nats for this one branching prefix, training pass@1, and the chance of at least one hard success in k independent samples. Assume a valid probability vector and positive integer k. Run the three toy policies. Can entropy fall while useful exploration improves?",
+        "starter": "from math import log\n\ndef audit(p, k):\n    # Return (entropy, train_pass1, hard_passk)\n    raise NotImplementedError\n\nfor p in [(0.45,0.45,0.10),(0.98,0.01,0.01),(0.01,0.98,0.01)]:\n    print(p, audit(p, 8))",
+        "hints": [
+          "A strategy is not a token in general. Here the first token selects a strategy deterministically.",
+          "Use the probability of k consecutive misses. Skip zero terms in entropy.",
+          "H = −sum(p log p). The hard verifier accepts B alone."
+        ],
+        "tests": "from math import isclose, log\nfor p,k,expected in [((1,0,0),4,(0,1,0)),((0,1,0),1,(0,1,1)),((0,.5,.5),2,(log(2),.5,.75)),((.25,.25,.5),1,(1.5*log(2),.5,.25))]:\n    assert all(isclose(a,b,abs_tol=1e-9) for a,b in zip(audit(p,k),expected,strict=True)), p\nprint('PASS · four policies')"
+      },
+      {
+        "id": "sft",
+        "type": "text",
+        "title": "09 · SFT: what did you teach it to suppress?",
+        "prompt": "At the same prefix, compare SFT on repeated A demonstrations with training on independently verified A and B solutions. Under cross-entropy, what happens to the B logit when the target is A? Propose a matched-token experiment to distinguish training too long from training on too little variety.",
+        "starter": "Prediction: \nControl: \nIntervention: \nCheckpoint criterion: ",
+        "hints": [
+          "For independent logits, the ascent gradient of log p(A) is one-hot(A) minus p.",
+          "Cross demonstration diversity with early vs late checkpoints. Deduplicate near copies, match difficulty and control evaluation temperature.",
+          "Compare held-out pass@1 and pass@k, distinct valid strategies and fixed-prefix entropy. Stop before useful coverage disappears; high entropy alone can just mean noise."
+        ]
+      },
+      {
+        "id": "rl",
+        "type": "text",
+        "title": "10 · RL: rescue exploration without rewarding noise",
+        "prompt": "A rollout pool shows rising train reward, falling held-out pass@8 and more all-failure groups on hard prompts. Contrast an entropy bonus with a KL penalty to a frozen SFT reference. When would the reference itself be the problem? Design one ablation at fixed rollout tokens.",
+        "starter": "Hypothesis: \nControl: \nChange: \nFailure condition: ",
+        "hints": [
+          "An entropy bonus rewards spread; reference KL penalises departure. A narrow reference may already suppress B.",
+          "Try smaller policy steps or an entropy bonus at branching prefixes against an unchanged baseline. Log KL, group reward variance and clipping by difficulty.",
+          "Raising sampling temperature changes the behaviour policy, not the underlying logits. Check policy mismatch before attributing gains to training."
+        ]
+      },
+      {
+        "id": "ship",
+        "type": "text",
+        "title": "11 · Interview close · 90 seconds",
+        "prompt": "Would you start RL from the checkpoint with the highest SFT top-1 score? Defend a choice, a canary metric and a rollback rule. Then state the strongest true version of “binary RL is rejection SFT” in one sentence.",
+        "starter": "Decision: \nEvidence that would reverse it: \nEquivalence: ",
+        "hints": [
+          "Fix the evaluation budget and report uncertainty across held-out prompt families.",
+          "Reading: Cui et al., The Entropy Mechanism of Reinforcement Learning for Reasoning Language Models (arXiv:2505.22617). Compare their targeted Clip-Cov / KL-Cov interventions with unmodified RL. Their observed entropy–performance relationship is empirical, not a universal target."
+        ]
+      }
+    ]
+  },
+  {
     "id": "the-missing-arm",
     "title": "The Missing Arm",
     "topic": "Off-policy evaluation",

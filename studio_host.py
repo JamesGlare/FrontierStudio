@@ -31,9 +31,22 @@ def hosted_app():
                     store = db()
                     if not store.execute("SELECT to_regclass('frontier_private.activation') AS marker").fetchone()['marker']:
                         store.initialize(json.loads((ROOT / 'seed.json').read_text()))
+                    else:
+                        # Append new curriculum IDs only. Never replace a saved lesson.
+                        seeds = json.loads((ROOT / 'seed.json').read_text())
+                        with store.write():
+                            for lesson in seeds:
+                                store.execute('INSERT INTO lessons(id,uid,body) VALUES(?,NULL,?) ON CONFLICT(id) DO NOTHING',
+                                              (lesson['id'], json.dumps(lesson)))
                     ready = True
 
         site.before_request_funcs.setdefault(None, []).insert(0, prepare)
+
+        @site.after_request
+        def curriculum_version(response):
+            if ready and request.path == '/' and response.status_code == 200:
+                response.headers['X-Studio-Curriculum'] = 'rl-foundations-v1'
+            return response
 
         @site.route('/setup', methods=['GET', 'POST'])
         def activate():

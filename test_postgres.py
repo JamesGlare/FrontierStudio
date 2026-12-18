@@ -102,6 +102,19 @@ class Postgres(unittest.TestCase):
                 if 'application_name' in suffix:
                     self.assertEqual(conn.execute('SHOW application_name').fetchone()['application_name'], 'studio&supa=demo')
 
+    def test_foundations_upgrade(self):
+        import postgres_store
+        from studio_host import hosted_app
+        with closing(postgres_store.connect(self.url)) as conn:
+            conn.initialize([{'id':'prior','title':'Keep me'}])
+            with patch.dict(os.environ, {'VERCEL_ENV':'production','POSTGRES_URL':self.url,'FRONTIER_ORIGIN':'https://studio.example.test'},clear=True):
+                for _ in range(2):
+                    with hosted_app().test_client().get('/') as response:
+                        self.assertEqual(response.status_code, 200)
+            rows = {r['id']:json.loads(r['body']) for r in conn.execute('SELECT id,body FROM lessons')}
+            self.assertEqual(rows['prior']['title'], 'Keep me')
+            self.assertIn('rl-foundations-v1', rows)
+
     def test_owner(self):
         import secrets
         import postgres_store
