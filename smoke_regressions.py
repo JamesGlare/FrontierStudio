@@ -59,6 +59,32 @@ class Browser(unittest.TestCase):
         self.page.get_by_text("Proposal appended and saved.").wait_for()
         self.assertEqual(self.answer.input_value(), "x = 1" + suffix * 2)
 
+    def test_proposal_after_readings(self):
+        import json
+        import sqlite3
+        from pathlib import Path
+
+        server = self.server
+        lessons = json.loads(Path(__file__).with_name("seed.json").read_text())
+        chapter = next(l for l in lessons if l["id"] == "rl-02-v1")
+        with sqlite3.connect(server.db) as db:
+            db.execute("INSERT INTO lessons(id, body) VALUES (?, ?)",
+                       (chapter["id"], json.dumps(chapter)))
+        self.login()
+        self.page.get_by_role("button", name=chapter["title"]).click()
+        self.page.get_by_text("Start attempt", exact=True).click()
+        block = self.page.locator("article").filter(has=self.page.locator("#answer-3"))
+        block.locator("summary").click()
+        block.get_by_text("Request feedback", exact=True).click()
+        self.page.get_by_text("Feedback requested.").wait_for()
+        job = server.call("POST", "agent/claim", {}, token=server.token)[1]["request"]
+        path = "agent/requests/" + job["id"] + "/proposal"
+        body = {"text": "Check the baseline."}
+        self.assertEqual(server.call("POST", path, body, token=server.token)[0], 201)
+        block.locator("summary").click()
+        block.get_by_text("Check proposals").click()
+        expect(block.get_by_text(body["text"], exact=True)).to_be_visible()
+
     def expire(self):
         self.answer.fill("private draft")
         self.page.context.clear_cookies()
