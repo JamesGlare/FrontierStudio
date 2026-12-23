@@ -1,0 +1,56 @@
+{
+  "rl-foundations-v1": [
+    {
+      "title": "One prompt, two ways to train",
+      "prompt": "Imagine a model that answers “What is 6 × 7?” with either 42 or 48. It says 42 a quarter of the time. We want to turn one knob so that it says 42 more often.\nSupervised fine-tuning (SFT) starts with an answer we want and makes that answer more likely. Reinforcement learning (RL) starts with answers the model sampled and a number telling us how well each did. Here a verifier gives 42 a reward of one and 48 a reward of zero.\n!6 × 7|42 · reward 1|48 · reward 0\nThe distinction sounds substantial. Yet if we sample answers, discard every failure and run SFT on the rest, we can recover the same gradient direction as a particular RL algorithm. To see exactly when, follow the knob."
+    },
+    {
+      "title": "The knob and the score",
+      "prompt": "Let θ be the logit for 42 relative to 48. A sigmoid converts it into a probability p. The objective J is expected reward, which here is just the probability of being right. We work in ascent throughout: positive means increase θ.\n= p=\\frac{1}{1+e^{-\\theta}},\\qquad J(\\theta)=1\\cdot p+0\\cdot(1-p)=p\n= \\frac{dJ}{d\\theta}=p(1-p)=\\tfrac14\\cdot\\tfrac34=0.1875\nThat is the exact answer. Now imagine we do not know which completions pass until we run them. We can still ask how the knob changes the log probability of whichever answer we sampled. This derivative is called the score. It measures sensitivity, not correctness.\n= \\begin{aligned}s(42)&=\\frac{d\\log p}{d\\theta}=\\frac{p(1-p)}p=0.75\\\\s(48)&=\\frac{d\\log(1-p)}{d\\theta}=-p=-0.25\\end{aligned}\nA single supervised example of 42 gives an ascent update of 0.75. In software we usually minimise negative log likelihood; the two minus signs give the same update."
+    },
+    {
+      "title": "Why multiplying by reward works",
+      "prompt": "Replace the knob by all the model parameters. Hold the prompt x fixed. Write pθ(y) for the probability of a complete answer and r(y) for its fixed verifier reward. With finite horizon and positive probabilities, differentiate the sum one term at a time.\n= \\begin{aligned}J_x&=\\sum_y p_\\theta(y)r(y)\\\\ \\nabla J_x&=\\sum_y r(y)\\nabla p_\\theta(y)\\\\ &=\\sum_y p_\\theta(y)r(y)\\frac{\\nabla p_\\theta(y)}{p_\\theta(y)}\\\\ &=\\mathbb E_{y\\sim p_\\theta}[r(y)\\nabla\\log p_\\theta(y)]\\end{aligned}\nThe third line multiplies and divides by the same probability. The outside copy tells us how to sample; the fraction is the score. This is REINFORCE. We never needed a derivative of the verifier.\nFor our toy policy the expected update is exactly the derivative we calculated directly:\n= \\tfrac14(1)(0.75)+\\tfrac34(0)(-0.25)=0.1875\nThe wrong answer contributes no direct term. Its probability still falls when the other answer becomes more likely, because the two probabilities must sum to one."
+    },
+    {
+      "title": "Unpacking a complete answer",
+      "prompt": "At the level of a whole answer we have a bandit: one choice, one payoff. Zoom in and we have a sequence of decisions. The state is the prompt and the tokens so far. The action is the next token. Appending it creates the next state; EOS ends the episode.\n= p_\\theta(y\\mid x)=\\prod_{t=1}^{T}\\pi_\\theta(y_t\\mid x,y_{<t})\n= \\nabla\\log p_\\theta(y\\mid x)=\\sum_{t=1}^{T}\\nabla\\log\\pi_\\theta(y_t\\mid x,y_{<t})\nA product becomes a sum under the logarithm. If the only reward is at the end and there is no discount, the return from every position is that same reward. Each token gets the same scalar multiplier, but its own score vector. A pass cannot tell us whether an early mistake helped or was rescued later. That is the problem we return to in 04."
+    },
+    {
+      "title": "Same numerator, different denominator",
+      "prompt": "Take eight draws from our toy policy. Suppose two pass. Freeze the batch and evaluate both gradients at the sampling weights. Both winning scores are 0.75.\n= g_{\\rm RL}=\\frac{0.75+0.75}{8}=0.1875,\\qquad g_{\\rm SFT}=\\frac{0.75+0.75}{2}=0.75\nRL averages over draws. Rejection SFT averages over passes. For binary rewards the numerator is literally the same sum of vectors. With K passes among N samples and sequence scores sᵢ:\n= g_{\\rm RL}=\\frac1N\\sum_i r_i s_i=\\frac KN\\underbrace{\\frac1K\\sum_{i:r_i=1}s_i}_{g_{\\rm SFT}}\\quad(K>0)\nFor zero passes the RL estimate is zero and the accepted mean is undefined. With passes, the direction agrees when nonzero, but identical optimiser steps do not follow. This comparison assumes summed token scores, no baseline, no clipping and no extra penalty. It says nothing about repeatedly fitting yesterday’s winners."
+    },
+    {
+      "title": "An easy prompt gets more votes",
+      "prompt": "In the population, the probability of success for x is Jₓ. Conditioning on success divides the probability of each winning answer by Jₓ. Substitute this conditional distribution into the gradient above:\n= \\mathbb E[s\\mid r=1,x]=\\frac{\\nabla J_x}{J_x}=\\nabla\\log J_x\\quad(J_x>0)\nHere s is the original model’s score, not the score of the conditional distribution. Pooling all winners gives frequent winners more votes. Averaging the winners separately for each prompt and then averaging prompts gives each represented prompt one vote. Those are different training recipes.\nA baseline changes the picture again. Subtracting a fixed 0.4 makes successes weigh +0.6 and failures −0.4. The expected change to the gradient is zero because the average score is zero:\n= \\mathbb E[s]=\\sum_y\\nabla p_\\theta(y)=\\nabla 1=0\nA particular batch need not cancel. Lesson 02 proves this for each prefix. Lesson 03 explains the extra wrinkle when your own reward enters the baseline."
+    },
+    {
+      "title": "When better imitation loses a useful route",
+      "prompt": "At a branching prefix, A and B both pass training, C fails, and only B transfers to harder problems. Entropy measures how spread out the choices are. It cannot tell which choice matters.\n= H(p)=-\\sum_{j:p_j>0}p_j\\log p_j,\\qquad P_{\\rm train}=p_A+p_B\n= P_{\\rm hard}(\\text{at least one pass in }k)=1-(1-p_B)^k\nThe last line subtracts the probability of k independent misses. If B has probability 0.2, three tries give 1 − 0.8³ = 0.488. Swap the probabilities of A and B: entropy and training accuracy stay fixed, but hard success can change dramatically.\nFor softmax logits u, one demonstration of A gives the following ascent gradient. The derivative of the normalising term subtracts probability mass from every alternative.\n= \\log p_A=u_A-\\log\\sum_j e^{u_j},\\qquad \\frac{\\partial\\log p_A}{\\partial u_B}=-p_B\nRepeated A-only targets push down the B logit even when B is valid. In RL an entropy bonus rewards spread, including spread onto C. A penalty for departing from a fixed reference instead favours its particular mix. If that reference already lost B, staying close may preserve the wrong behaviour. Track held-out success at a fixed sampling budget alongside entropy."
+    }
+  ],
+  "rl-02-v1": [
+    {
+      "title": "A reward is not yet a comparison",
+      "prompt": "A completion passes. Was its next token a good choice? To judge that token, compare two experiments: finish from the current prefix as usual, or force that token once and then finish as usual. The first experiment estimates V; the second estimates Q. Subtracting them gives advantage.\n= V^\\pi(s)=\\sum_a\\pi(a\\mid s)Q^\\pi(s,a),\\qquad A^\\pi(s,a)=Q^\\pi(s,a)-V^\\pi(s)\nSuppose an equally likely pair of tokens leads to pass rates 0.8 and 0.4. The prefix is worth 0.6. Forcing the better token buys 0.2 in expected reward. A single observed pass gives a residual of 1 − 0.6 = 0.4 instead. It is a noisy observation, not the true advantage.\nThe policy gradient multiplies the score by a return. A baseline subtracts the same number from every possible return at that prefix. To see why that need not change the expected update, we must be precise about what we average over."
+    }
+  ],
+  "rl-03-v1": [
+    {
+      "title": "What should count as one vote?",
+      "prompt": "Suppose the model samples four answers to one prompt. Only one passes. A group method compares each reward to the others instead of asking a separate critic to forecast success. There are three separate choices: what to subtract, what to divide by and how to combine tokens.\n= R=(1,0,0,0),\\quad \\bar R=\\tfrac14,\\quad R-\\bar R=(\\tfrac34,-\\tfrac14,-\\tfrac14,-\\tfrac14)\nCentring tells us who beat the group. Standardising also changes how much the group matters: divide by the population standard deviation, the root mean square of those residuals.\n= \\sigma=\\tfrac{\\sqrt3}{4},\\qquad A=(\\sqrt3,-1/\\sqrt3,-1/\\sqrt3,-1/\\sqrt3)\nThese are response weights, not token-level forecasts. Each weight multiplies the scores along its response. That leaves a consequential choice: sum those scores or average them? The next example isolates that choice."
+    }
+  ],
+  "rl-04-v1": [
+    {
+      "title": "Two estimates of the same missing number",
+      "prompt": "The actor is the policy that chooses tokens. The critic predicts how much reward remains. To estimate the value of a chosen action, we can wait for the outcome or stop after one step and ask the critic to predict the rest. The second move is called bootstrapping.\n= \\underbrace{G_t}_{\\text{observed return}}=r_t+\\gamma G_{t+1},\\qquad \\underbrace{\\widehat Q_t}_{\\text{one-step estimate}}=r_t+\\gamma V_\\phi(s_{t+1})\nSubtract the same current prediction from either side’s estimate. The first gives a Monte Carlo advantage. The second gives a temporal-difference error. With γ = 1 and no immediate reward, the latter is simply the change in predicted success. It can be negative even on a winning run."
+    }
+  ],
+  "rl-05-v1": [
+    {
+      "title": "Who generated the data?",
+      "prompt": "A worker starts writing while the trainer keeps updating. By the time the answer arrives, the worker’s policy μ is no longer the learner’s policy π. “On-policy” means that the distribution used to collect samples matches the one whose performance we are estimating. Here it does not.\nSuppose a token occurs in 10% of old samples but should occur in 20% under the learner. To estimate its new frequency from old data, give each occurrence weight two. The other token must lose weight too.\n= w(A)=\\frac{0.2}{0.1}=2,\\quad w(B)=\\frac{0.8}{0.9}=\\frac89,\\quad \\mathbb E_\\mu[w]=1\nThis is importance sampling. A different quantity, KL divergence, measures how much two distributions disagree on average. Its first argument decides where to sample. Swapping the arguments changes which surprises matter.\n= D_{\\rm KL}(p\\Vert q)=\\sum_a p(a)\\log\\frac{p(a)}{q(a)}\nBoth calculations so far concern one token at one fixed prefix. A whole rollout contains many such choices."
+    }
+  ]
+}

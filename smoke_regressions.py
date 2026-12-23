@@ -59,6 +59,32 @@ class Browser(unittest.TestCase):
         self.page.get_by_text("Proposal appended and saved.").wait_for()
         self.assertEqual(self.answer.input_value(), "x = 1" + suffix * 2)
 
+    def test_lecture_precedes_practice(self):
+        import json
+        import sqlite3
+        from pathlib import Path
+
+        lessons = json.loads(Path(__file__).with_name("seed.json").read_text())
+        chapters = [lesson for lesson in lessons if lesson["id"].startswith("rl-")]
+        self.assertEqual(len(chapters), 5)
+        with sqlite3.connect(self.server.db) as db:
+            db.executemany("INSERT INTO lessons(id, body) VALUES (?, ?)",
+                           [(l["id"], json.dumps(l)) for l in chapters])
+        self.login()
+        for chapter in chapters:
+            self.page.get_by_role("button", name=chapter["title"]).click()
+            editor = self.page.locator("#editor")
+            expect(editor.locator(":scope > .essay .formula").first).to_be_visible()
+            titles = editor.locator(":scope > .essay h3").all_text_contents()
+            self.assertGreaterEqual(len(titles), 3)
+            editor.get_by_text("Skip to practice", exact=True).click()
+            expect(editor.get_by_role("heading", name="Practice")).to_be_focused()
+            editor.get_by_text("Start attempt", exact=True).click()
+            expect(self.answer).to_be_focused()
+            self.assertEqual(editor.locator(":scope > .essay h3").all_text_contents(), titles)
+            self.assertTrue(editor.locator(":scope > .essay ~ article").count())
+            self.assertEqual(editor.locator(":scope > article ~ .essay").count(), 0)
+
     def test_proposal_after_readings(self):
         import json
         import sqlite3

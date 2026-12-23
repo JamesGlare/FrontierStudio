@@ -96,6 +96,7 @@ def issue_token(email, scopes):
 
 def create_app(database=None, seed_path=None, secure=None):
     app = Flask(__name__, static_folder=None)
+    lectures = json.loads((ROOT / "lectures.json").read_text(encoding="utf-8"))
     target = database or os.environ.get("FRONTIER_DATABASE_URL")
     pg = str(target).startswith(("postgres://", "postgresql://"))
     if pg:
@@ -272,6 +273,10 @@ def create_app(database=None, seed_path=None, secure=None):
                 (g.uid,),
             )
         ]
+        # Serve revised teaching material without rewriting saved exercises.
+        for lesson in lessons:
+            if lesson["id"] in lectures:
+                lesson["lecture"] = lectures[lesson["id"]]
         attempts = [
             attempt(r)
             for r in db().execute(
