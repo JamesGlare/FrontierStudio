@@ -4,11 +4,16 @@
 <style>
 :root{--ink:#172e29;--muted:#52635d;--paper:#f7f6f0;--line:#c8cec4;--green:#204e42;--mono:ui-monospace,Consolas,monospace;font:16px/1.5 'Segoe UI',Arial,sans-serif;color:var(--ink);background:var(--paper)}*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0}header,footer,.wrap{max-width:1180px;margin:auto;padding:0 clamp(20px,5vw,68px)}header{display:flex;align-items:center;justify-content:space-between;min-height:84px;border-bottom:1px solid var(--line);gap:10px}.brand{font:bold 27px Georgia,serif;letter-spacing:-1px}.brand:before{content:'≋';color:#537248;margin-right:10px}.cap,.meta{font:600 .72rem/1.5 var(--mono);letter-spacing:.11em;text-transform:uppercase;color:var(--muted)}h1,h2,h3{font:normal clamp(2.4rem,6vw,4.7rem)/1.04 Georgia,serif;letter-spacing:-.045em;margin:.3em 0}h2{font-size:2rem}h3{font-size:1.55rem}p{color:var(--muted)}.login{margin:clamp(38px,9vh,100px) auto;display:grid;grid-template-columns:1.25fr 1fr;border:1px solid var(--line);max-width:950px;background:#fff}.cover{color:#f7f7e9;background:var(--ink);display:flex;flex-direction:column;justify-content:space-between;padding:clamp(26px,5vw,56px);min-height:410px}.cover .cap{color:#c3d6c6}.cover h1{max-width:7em}.cover p{color:#c7d7cc;max-width:30ch}.sign{align-self:center;padding:clamp(24px,4vw,48px)}label{display:block;font-weight:600;margin:12px 0 5px}input:not([type=checkbox]),textarea,select{width:100%;font:inherit;padding:10px;border:1px solid #87978b;border-radius:4px;background:white;color:var(--ink)}textarea{min-height:100px;resize:vertical;display:block}.code,pre{font: .93rem/1.55 var(--mono)}pre,.preserve{white-space:pre-wrap;overflow-wrap:anywhere}pre{padding:14px;background:#e8ede7;max-height:24em;overflow:auto}button{font:600 .9rem/1.3 inherit;font-family:inherit;font-weight:600;min-height:42px;padding:8px 14px;border:1px solid var(--line);background:#fff;color:var(--green);border-radius:4px;cursor:pointer}button:hover{border-color:var(--green);background:#edf1e9}button.primary{background:var(--green);color:white;border-color:var(--green)}button.primary:hover{background:#123a30}button:disabled{opacity:.5;cursor:not-allowed}:focus-visible{outline:3px solid #ac7136;outline-offset:3px}.sign button{width:100%;margin-top:22px}.layout{display:grid;grid-template-columns:minmax(180px,240px) minmax(0,1fr);gap:clamp(20px,4vw,58px);margin:38px auto 70px}.nav{border-right:1px solid var(--line);padding-right:20px}.nav button{display:block;width:100%;text-align:left;border:0;background:transparent}.nav button[aria-current=true]{background:#e2eadf}.group{margin:26px 0 5px}.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.spread{justify-content:space-between}.panel{padding:22px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}.panel h3{margin-top:8px}.panel .row{margin-top:10px}details{margin-top:14px}summary{cursor:pointer;color:var(--green);font-weight:600}.preview{min-height:1em;overflow:auto}.note{background:#edf1e9;padding:12px}.bar{position:sticky;bottom:0;background:var(--paper);border-top:1px solid var(--line);padding:12px 0;z-index:1}.status:not(:empty){border:1px solid #b5c3b4;background:#edf2e8;padding:10px 14px;max-width:1044px;margin:12px auto}.status.error{background:#fff1e9;color:#823d24}.status{overflow-wrap:anywhere}footer{border-top:1px solid var(--line);padding-top:12px;padding-bottom:24px}.row label{margin:0;font-weight:400}.history select{max-width:100%}.editor{min-width:0}button,.nav{overflow-wrap:anywhere}@media(max-width:700px){header{min-height:64px}.login,.layout{grid-template-columns:1fr}.login{margin:24px auto}.cover{min-height:190px}.cover h1{max-width:none}.cover p{margin-bottom:0}.layout{margin-top:20px}.nav{border-right:0;border-bottom:1px solid var(--line);padding-bottom:18px}.group{margin-top:12px}button{min-height:44px}.bar{position:static}}
 .essay{max-width:68ch;margin:2.1rem 0;font:1.13rem/1.65 Georgia,serif;overflow-wrap:anywhere}.essay a{display:block;color:var(--green);font:1rem/1.8 'Segoe UI',sans-serif}.formula,.preview{overflow-x:auto;max-width:100%;font-size:1rem}.essay > svg{display:block;width:100%;max-width:570px;margin:auto}.essay h3{line-height:1.18}#editor{min-width:0}
+.manual{border-top:1px solid var(--line);margin:24px 0 4px;padding-top:16px}
+.turn{margin:16px 0;padding-left:14px;border-left:3px solid var(--line)}
+.turn .cap{margin:10px 0 4px}.turn .note{margin:6px 0}.thread textarea{min-height:72px}
+.thread button:disabled{opacity:.6;cursor:wait}.thread .error{color:#823d24}
 </style></head><body><header><span class="brand">Frontier</span><div class="row"><span class="cap">Private workspace</span><button id="logout" hidden>Sign out</button></div></header><main class="wrap"><div id="status" class="status" role="status" aria-live="polite"></div><section id="login" class="login"><div class="cover"><div class="cap">Frontier / Learning studio</div><div><h1>Your study notebook.</h1><p>Work through a lesson, test an idea, and return to what you wrote.</p></div><div class="cap">Personal edition</div></div><form method="post" id="form" class="sign"><div class="cap">Workspace access</div><h2>Sign in</h2><label for="email">Email address</label><input disabled id="email" name="email" type="email" autocomplete="username" required><label for="password">Password</label><input disabled id="password" name="password" type="password" autocomplete="current-password" required><button disabled type="submit" class="primary">Sign in to workspace</button></form></section><section id="workspace" class="layout" hidden><nav id="nav" class="nav" aria-label="Lesson library"></nav><section id="editor" class="editor" aria-label="Lesson notebook"></section></section></main><footer class="cap">Frontier / Study notebook</footer>
 <script>
 'use strict';
 (()=>{
 let account=null, recovery=null;
+const questions=new Map();
 const conflict='This attempt changed elsewhere. Your edits have not been overwritten. Copy your draft before reloading.';
 const $=id=>document.getElementById(id), E=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=String(text);if(cls)n.className=cls;return n}, enc=encodeURIComponent;
 let lessons=[], attempts=[], lesson=null, attempt=null, draft=Object.create(null), dirty=false, busy=false, run=null, proposals=[];
@@ -18,6 +23,7 @@ async function task(fn){if(busy)return;busy=true;for(const id of ['workspace','l
 function btn(text,fn,cls){const n=E('button',text,cls);n.type='button';n.onclick=()=>task(fn);return n}
 function stop(){if(run){clearTimeout(run.timer);run.frame.remove();run.stop.disabled=true;run=null}}
 function lock(expired=false){
+  questions.clear();
   stop();
   recovery=expired&&dirty&&account!=null&&attempt
     ? {account,id:attempt.id,lessonId:lesson.id,revision:attempt.revision,draft} : null;
@@ -109,8 +115,100 @@ return}const history=E('div',null,'history panel'),s=E('select');s.id='versions'
   ed.append(b.type==='reading'?reading(b):block(exercise,i));
 }const bar=E('div',null,'row spread bar'),state=E('span',dirty?'Unsaved changes':'Saved · revision '+attempt.revision,'meta');state.id='saveState';bar.append(state,btn('Save attempt',save,'primary'));ed.append(bar)}
 function math(n,value){if(!value){n.replaceChildren();return}if(!window.katex){n.textContent=value;return}try{katex.render(value,n,{trust:false,throwOnError:false,maxExpand:500,maxSize:10,displayMode:true})}catch{n.textContent=value}}
+function tutorText(text){
+  const body=E('div');
+  for(const line of text.split(/\r\n?|\n/)){
+    if(line.startsWith('= ')){
+      const formula=E('div',null,'formula');math(formula,line.slice(2));body.append(formula);
+    }else body.append(E('div',line||'\u00a0','preserve'));
+  }
+  return body;
+}
+function tutorTurn(turn){
+  const item=E('div',null,'turn'),revision=E('div',null,'cap');
+  revision.dataset.revision=turn.revision;
+  revision.textContent=(turn.revision===attempt.revision?'Revision ':'Older revision ')+turn.revision;
+  item.append(revision,E('small',turn.shared_output?'Your answer · output shared':'Your answer'),
+    E('div',turn.answer,'note preserve'));
+  if(turn.question)item.append(tutorText(turn.question));
+  item.append(E('div','Hecate','cap'));
+  if(turn.reply!==null)item.append(tutorText(turn.reply));
+  else item.append(E('small',turn.working?'Working on your reply…':'Waiting for Hecate…'));
+  return item;
+}
+function attachThread(panel,b,i){
+  const target={attempt_id:attempt.id,block_id:b.id},key=JSON.stringify(target);
+  const root=E('section',null,'thread'),history=E('div'),status=E('small'),row=E('div',null,'row');
+  const label=E('label','Question (optional)'),question=E('textarea'),share=E('input');
+  const ask=btn('Ask Hecate',send,'primary');
+  question.id='question-'+i;label.htmlFor=question.id;question.rows=2;
+  question.placeholder='Leave blank for feedback on your answer.';
+  question.value=questions.get(key)||'';
+  question.oninput=()=>questions.set(key,question.value);
+  root.append(history,label,question,E('p','Asking saves this attempt and sends Hecate this exercise, your answer and question. Replies appear here automatically.'));
+  if(b.type==='code'){
+    const consent=E('label');share.type='checkbox';
+    consent.append(share,' Include this exercise’s output');root.append(consent);
+  }
+  status.setAttribute('aria-live','polite');
+  row.append(ask,status);root.append(row);
+  let timer,generation=0;
+  const active=()=>panel.isConnected&&panel.open;
+  function notice(text,error=false){status.textContent=text;status.classList.toggle('error',error)}
+  async function load(){
+    clearTimeout(timer);
+    const current=++generation;
+    ask.disabled=true;
+    try{
+      const {turns}=await api('/api/tutor?'+new URLSearchParams(target));
+      if(!active()||generation!==current)return;
+      history.replaceChildren(...turns.map(tutorTurn));
+      const pending=turns.some(t=>t.reply===null);
+      ask.disabled=pending;
+      notice(pending?'Checking for a reply automatically…':turns.length?'Ready for a follow-up.':'');
+      if(!pending)return;
+    }catch(e){
+      if(!active()||generation!==current)return;
+      if(e.status===401){notice('Session expired. Sign in again.',true);return}
+      notice('Unable to load replies. Retrying…',true);
+    }
+    timer=setTimeout(()=>{if(active())load()},4000);
+  }
+  panel.ontoggle=()=>{
+    clearTimeout(timer);generation++;
+    if(!active())return;
+    // Mount only on demand so closed exercises keep a single editor.
+    if(!root.isConnected)panel.querySelector('summary').after(root);
+    notice('Loading conversation…');load();
+  };
+  async function send(){
+    stop();ask.disabled=true;notice('Sending…');
+    try{
+      if(dirty){
+        await persist();
+        $('saveState').textContent='Saved · revision '+attempt.revision;
+        const option=$('versions').selectedOptions[0];
+        option.textContent=option.textContent.split(' · ')[0]+' · revision '+attempt.revision;
+        for(const n of document.querySelectorAll('.turn [data-revision]'))n.textContent='Older revision '+n.dataset.revision;
+      }
+      await api('/api/tutor','POST',{...target,revision:attempt.revision,question:question.value,share_output:share.checked});
+      question.value='';questions.delete(key);share.checked=false;
+      notice('Sent. Loading conversation…');load();
+    }catch(e){
+      ask.disabled=false;
+      if(e.status===409&&!dirty){
+        msg('A reply may already be pending or this revision has changed. Your question is still here.',true);
+        load();return;
+      }
+      notice('Could not confirm submission. Reopen this panel to check before retrying.',true);
+      throw e;
+    }
+  }
+}
 function pythonComment(text){return text.split(/\r\n?|\n/).map(x=>'# '+x).join('\n')}
-function block(b,i){const d=entry(b),sec=E('article',null,'panel'),title=b.title||`Exercise ${i+1}`,ta=E('textarea'),prompt=E('p',b.prompt,'preserve'),preview=E('div',null,'preview');sec.append(E('div',`${String(i+1).padStart(2,'0')} / ${b.type}`,'cap'),E('h3',title),prompt);ta.value=d.answer??b.starter??'';ta.id='answer-'+i;const label=E('label',b.type==='math'?'Your expression (LaTeX)':b.type==='code'?'Python editor':'Your answer');label.htmlFor=ta.id;if(b.type==='code'||b.type==='math'){ta.className='code';ta.spellcheck=false}if(b.type==='quiz'&&b.options?.length){const opts=E('div',null,'row');b.options.forEach(o=>opts.append(btn(o,()=>{ta.value=o;ta.dispatchEvent(new Event('input'))})));sec.append(opts)}sec.append(label,ta);ta.oninput=()=>{d.answer=ta.value;changed();if(b.type==='math')math(preview,ta.value)};if(b.type==='math'){sec.append(preview);math(preview,ta.value)}const actions=E('div',null,'row');if(b.type==='code'){ta.rows=8;const out=E('pre',d.output||'No output yet.'),halt=btn('Stop',()=>{stop();msg('Run stopped.')});halt.disabled=true;actions.append(btn('Run Python',()=>launch(b,d,ta.value,out,halt)),halt);if(b.tests)actions.append(btn('Run tests',()=>launch(b,d,ta.value+'\n\n'+b.tests,out,halt)));sec.append(actions,out)}const hints=b.hints||[],count=Math.min(hints.length,Math.max(0,Number(d.hints)||0));if(hints.length){const notes=E('div');for(let j=0;j<count;j++){const h=String(hints[j]);const note=E('p',`Hint ${j+1}: ${h}`,'note preserve');if(b.type==='math'&&lesson.id===series[0]){note.classList.add('formula');math(note,h)}notes.append(note,btn(`Append hint ${j+1} to answer`,()=>{if(!confirm('Append this hint after your existing work?'))return;ta.value+=(ta.value?'\n\n':'')+(b.type==='code'?pythonComment(h):h);ta.dispatchEvent(new Event('input'))}))}if(count<hints.length)notes.append(btn(`Reveal next hint (${count+1}/${hints.length})`,()=>{if(!confirm('Reveal the next hint? Your answer will stay unchanged.'))return;d.hints=count+1;changed();stop();render()}));sec.append(notes)}const tutor=E('details'),share=E('input'),check=E('label'),row=E('div',null,'row');tutor.id='tutor-'+b.id;share.type='checkbox';check.append(share,document.createTextNode(' Include this block’s output'));tutor.append(E('summary','Adaptive tutor'),E('p','Save this answer in the feedback queue. No automatic reply. Check below for an earlier request or copy it to Telegram.'),check);const receipt=E('div');receipt.setAttribute('role','status');
+function block(b,i){const d=entry(b),sec=E('article',null,'panel'),title=b.title||`Exercise ${i+1}`,ta=E('textarea'),prompt=E('p',b.prompt,'preserve'),preview=E('div',null,'preview');sec.append(E('div',`${String(i+1).padStart(2,'0')} / ${b.type}`,'cap'),E('h3',title),prompt);ta.value=d.answer??b.starter??'';ta.id='answer-'+i;const label=E('label',b.type==='math'?'Your expression (LaTeX)':b.type==='code'?'Python editor':'Your answer');label.htmlFor=ta.id;if(b.type==='code'||b.type==='math'){ta.className='code';ta.spellcheck=false}if(b.type==='quiz'&&b.options?.length){const opts=E('div',null,'row');b.options.forEach(o=>opts.append(btn(o,()=>{ta.value=o;ta.dispatchEvent(new Event('input'))})));sec.append(opts)}sec.append(label,ta);ta.oninput=()=>{d.answer=ta.value;changed();if(b.type==='math')math(preview,ta.value)};if(b.type==='math'){sec.append(preview);math(preview,ta.value)}const actions=E('div',null,'row');if(b.type==='code'){ta.rows=8;const out=E('pre',d.output||'No output yet.'),halt=btn('Stop',()=>{stop();msg('Run stopped.')});halt.disabled=true;actions.append(btn('Run Python',()=>launch(b,d,ta.value,out,halt)),halt);if(b.tests)actions.append(btn('Run tests',()=>launch(b,d,ta.value+'\n\n'+b.tests,out,halt)));sec.append(actions,out)}const hints=b.hints||[],count=Math.min(hints.length,Math.max(0,Number(d.hints)||0));if(hints.length){const notes=E('div');for(let j=0;j<count;j++){const h=String(hints[j]);const note=E('p',`Hint ${j+1}: ${h}`,'note preserve');if(b.type==='math'&&lesson.id===series[0]){note.classList.add('formula');math(note,h)}notes.append(note,btn(`Append hint ${j+1} to answer`,()=>{if(!confirm('Append this hint after your existing work?'))return;ta.value+=(ta.value?'\n\n':'')+(b.type==='code'?pythonComment(h):h);ta.dispatchEvent(new Event('input'))}))}if(count<hints.length)notes.append(btn(`Reveal next hint (${count+1}/${hints.length})`,()=>{if(!confirm('Reveal the next hint? Your answer will stay unchanged.'))return;d.hints=count+1;changed();stop();render()}));sec.append(notes)}const tutor=E('details'),share=E('input'),check=E('label'),row=E('div',null,'row');tutor.id='tutor-'+b.id;share.type='checkbox';check.append(share,document.createTextNode(' Include this block’s output'));tutor.append(E('summary','Adaptive tutor · Hecate'));
+attachThread(tutor,b,i);
+tutor.append(E('div','Manual feedback queue','cap manual'),E('small','No automatic reply here. Copy your saved message to Telegram or check for earlier proposals.'),check);const receipt=E('div');receipt.setAttribute('role','status');
 async function feedback(send){
   stop();receipt.textContent=send?'Saving request…':'Checking…';
   let saved=null;

@@ -373,7 +373,7 @@ def create_app(database=None, seed_path=None, secure=None):
         job_id = request.args.get("job_id")
         rows = db().execute(
             "SELECT id,block_id,revision,proposal AS text,snapshot FROM jobs "
-            "WHERE uid=? AND attempt_id=? ORDER BY rowid",
+            "WHERE uid=? AND attempt_id=? AND substr(id,1,2)<>'h-' ORDER BY rowid",
             (g.uid, aid),
         )
         replies, latest = [], {}
@@ -405,13 +405,127 @@ def create_app(database=None, seed_path=None, secure=None):
             receipt=receipt(submitted) if submitted is not None else None,
         )
 
+    # Separate namespace: legacy feedback is never submitted to the model.
+    def tutor_owner():
+        owner = one("SELECT id FROM users ORDER BY id LIMIT 1")
+        return owner["id"] if owner else None
+
+    def tutor_auth():
+        key = request.headers.get("Authorization", "")
+        expected = app.config.get("TUTOR_HASH")
+        if not expected or not key.startswith("Bearer ") or not secrets.compare_digest(
+            digest(key[7:]), expected
+        ):
+            abort(401, "Invalid tutor credentials")
+
+    def thread(uid, aid, bid):
+        rows = db().execute(
+            "SELECT id,snapshot,revision,proposal,until FROM jobs WHERE uid=? "
+            "AND attempt_id=? AND block_id=? AND substr(id,1,2)='h-' ORDER BY rowid DESC LIMIT 20",
+            (uid, aid, bid),
+        )
+        turns = []
+        for row in rows:
+            snap = json.loads(row['snapshot'])
+            turns.append(dict(id=row['id'], revision=row['revision'], answer=snap['answer'],
+                              question=snap['question'], shared_output='output' in snap,
+                              reply=row['proposal'], working=(row['until'] or 0) > time.time()
+                              and row['proposal'] is None))
+        return turns[::-1]
+
+    @app.get('/api/tutor')
+    def read_thread():
+        aid, bid = request.args.get('attempt_id',''), request.args.get('block_id','')
+        owned(aid)
+        return jsonify(turns=thread(g.uid, aid, bid))
+
+    def tutor_text(value, size):
+        if not isinstance(value, str) or len(value)>size or '\x00' in value:
+            abort(400, 'Invalid tutor text')
+        try:
+            value.encode('utf-8')
+        except UnicodeError:
+            abort(400, 'Invalid tutor text')
+        return value.strip()
+
+    @app.post('/api/tutor')
+    def ask_tutor():
+        aid, bid, rev = field_id('attempt_id'), field_id('block_id'), revision()
+        question = tutor_text(request.json.get('question',''), 4000)
+        share = request.json.get('share_output')
+        if type(share) is not bool:
+            abort(400, 'Specify output consent')
+        if not app.config.get('TUTOR_HASH'):
+            abort(503, 'Tutor not connected')
+        jid = 'h-' + secrets.token_hex(16)
+        with write() as conn:
+            row, blocks = owned(aid, rev)
+            if g.uid != tutor_owner():
+                abort(403)
+            if bid not in blocks or blocks[bid]['type']=='reading':
+                abort(400, 'Unknown exercise')
+            if one("SELECT 1 FROM jobs WHERE uid=? AND attempt_id=? AND block_id=? "
+                   "AND substr(id,1,2)='h-' AND proposal IS NULL", g.uid, aid, bid):
+                abort(409, 'Already waiting for a reply')
+            now = int(time.time())
+            conn.execute('DELETE FROM limits WHERE expires<=?', (now,))
+            conn.execute('INSERT INTO limits VALUES(?,1,?) ON CONFLICT(key) DO UPDATE SET count=count+1',
+                         ('live-tutor', now+600))
+            if one('SELECT count FROM limits WHERE key=?', 'live-tutor')['count']>20:
+                abort(429, 'Please try again in a few minutes')
+            value = json.loads(row['data']).get(bid, {})
+            block = blocks[bid]
+            snap = dict(question=question, answer=value.get('answer',block['starter']),
+                        lesson=json.loads(row['body'])['title'], lesson_id=row['lesson_id'],
+                        block={k:block[k] for k in ('title','prompt','type')})
+            if share:
+                snap['output'] = value.get('output','')
+            conn.execute('INSERT INTO jobs(id,uid,attempt_id,block_id,revision,snapshot) VALUES(?,?,?,?,?,?)',
+                         (jid, g.uid, aid, bid, rev, json.dumps(snap)))
+        return jsonify(id=jid), 201
+
+    @app.post('/api/agent/tutor/claim')
+    def claim_tutor():
+        tutor_auth()
+        uid = tutor_owner()
+        sql = ("SELECT * FROM jobs WHERE uid=? AND substr(id,1,2)='h-' AND proposal IS NULL "
+               "AND (until IS NULL OR until<=?) ORDER BY rowid LIMIT 1")
+        now = int(time.time())
+        if not one(sql, uid, now):
+            return jsonify(request=None)
+        with write() as conn:
+            row = one(sql, uid, now)
+            if not row:
+                return jsonify(request=None)
+            conn.execute('UPDATE jobs SET until=? WHERE id=?', (now+300, row['id']))
+            snap = json.loads(row['snapshot'])
+            previous = thread(uid, row['attempt_id'], row['block_id'])
+            history = [{k:t[k] for k in ('question','answer','reply','revision')}
+                       for t in previous if t['reply'] is not None][-8:]
+            return jsonify(request=dict(id=row['id'], snapshot=snap, history=history,
+                                        revision=row['revision']))
+
+    @app.post('/api/agent/tutor/reply')
+    def tutor_reply():
+        tutor_auth()
+        jid = field_id('id')
+        text = tutor_text(request.json.get('text'), 32000)
+        if not text or not jid.startswith('h-'):
+            abort(400)
+        with write() as conn:
+            result = conn.execute('UPDATE jobs SET proposal=? WHERE id=? AND uid=? AND proposal IS NULL AND until>?',
+                                  (text, jid, tutor_owner(), int(time.time())))
+            if result.rowcount != 1:
+                abort(409, 'Request closed or lease expired')
+        return jsonify(id=jid), 201
+
     @app.post("/api/agent/claim")
     def claim():
         agent = authorize("assist")
         now = int(time.time())
         with write() as conn:
             row = one(
-                "SELECT * FROM jobs WHERE uid=? AND proposal IS NULL AND (claim IS NULL OR until<=?) ORDER BY rowid LIMIT 1",
+                "SELECT * FROM jobs WHERE uid=? AND substr(id,1,2)<>'h-' AND proposal IS NULL AND (claim IS NULL OR until<=?) ORDER BY rowid LIMIT 1",
                 agent["uid"],
                 now,
             )

@@ -19,6 +19,10 @@ def hosted_app():
         from flask import request, abort, send_from_directory
         from app import create_app, create_user, db, write, ROOT
         site = create_app(database=url, secure=True)
+        # SHA-256 verifier only. The random worker credential never leaves the VM
+        # except as a bearer over HTTPS to the production tutor routes.
+        if env == 'production' and os.getenv('FRONTIER_ORIGIN','').rstrip('/') == 'https://frontier-studio-amber.vercel.app':
+            site.config['TUTOR_HASH'] = '25d73d173c69edda7e0c42971156dd4416963dbe2c61716c0709507f16149f39'
         ready = False
         lock = Lock()
 
@@ -45,7 +49,7 @@ def hosted_app():
         @site.after_request
         def curriculum_version(response):
             if ready and request.path == '/' and response.status_code == 200:
-                response.headers['X-Studio-Curriculum'] = 'rl-06-feedback-v1'
+                response.headers['X-Studio-Curriculum'] = 'rl-live-v1'
             return response
 
         @site.route('/setup', methods=['GET', 'POST'])

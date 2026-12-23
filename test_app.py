@@ -99,6 +99,41 @@ class Platform(unittest.TestCase):
         self.assertIn("SameSite=Strict", cookie)
         return cookie.split(";")[0]
 
+    def test_live(self):
+        from app import digest
+        cookie = self.login()
+        aid = self.call('POST','attempts',{'lesson_id':'seed'},cookie)[1]['attempt']['id']
+        path = 'tutor?attempt_id='+aid+'&block_id=b'
+        key = secrets.token_urlsafe(32)
+        self.app.config['TUTOR_HASH'] = digest(key)
+        def agent(op, data):
+            return self.call('POST','agent/tutor/'+op,data,token=key,origin=False)
+        body = dict(attempt_id=aid,block_id='b',revision=1,question='Explain',share_output=False)
+        self.assertEqual(self.call('POST','tutor',body,cookie)[0],409)
+        data = {'b':{'answer':'my answer','output':'not yet'},'c':{'answer':'other exercise'}}
+        self.call('PUT','attempts/'+aid,dict(data=data,revision=0),cookie)
+        self.assertEqual(self.call('POST','tutor',body,cookie)[0],201)
+        self.assertEqual(self.call('POST','tutor',body,cookie)[0],409)
+        self.assertEqual(self.call('GET',path,cookie=self.login('two'))[0],404)
+        self.assertEqual(self.call('POST','agent/tutor/claim',{},token=self.token)[0],401)
+        self.assertIsNone(self.call('POST','agent/claim',{},token=self.token)[1]['request'])
+        job = agent('claim',{})[1]['request']
+        self.assertNotIn('not yet',str(job))
+        self.assertNotIn('other exercise',str(job))
+        self.assertIn('my answer',str(job))
+        self.assertIsNone(agent('claim',{})[1]['request'])
+        reply = dict(id=job['id'],text='Review one')
+        self.assertEqual(agent('reply',reply)[0],201)
+        self.assertEqual(agent('reply',reply)[0],409)
+        self.assertEqual(self.call('GET',path,cookie=cookie)[1]['turns'][0]['reply'],'Review one')
+        self.assertEqual(self.call('GET','proposals?attempt_id='+aid,cookie=cookie)[1]['proposals'],[])
+        body.update(question='why?',share_output=True)
+        self.assertEqual(self.call('POST','tutor',body,cookie)[0],201)
+        follow = agent('claim',{})[1]['request']
+        self.assertIn('Review one',str(follow))
+        self.assertIn('not yet',str(follow))
+        self.assertNotIn('other exercise',str(follow))
+
     def test_private_attempt_cas(self):
         a, b = self.login(), self.login("two")
         code, result, _ = self.call("POST", "attempts", {"lesson_id": "seed"}, a)

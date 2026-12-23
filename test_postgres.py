@@ -64,6 +64,9 @@ class Postgres(unittest.TestCase):
         with patch.object(app, 'create_app', create):
             case.debug()
 
+    def test_live(self):
+        self.run_http('test_live')
+
     def test_auth(self):
         self.run_http('test_auth')
 
