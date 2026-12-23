@@ -94,10 +94,16 @@ function render(){const nav=$('nav'),ed=$('editor');nav.replaceChildren(E('div',
 const other=lessons.filter(l=>!series.includes(l.id));
 for(const [title,group] of [...(book.length?[['RL for LLMs',book]]:[]),['Continue',other.filter(l=>historyFor(l).length||l.status!=='planned')],['Planned',other.filter(l=>!historyFor(l).length&&l.status==='planned')]]){nav.append(E('div',title,'cap group'));if(!group.length)nav.append(E('small','No lessons here yet.'));for(const l of group){const n=btn(l.id===series[0]?'01 · '+l.title:l.title,()=>{if(leave())activate(l,historyFor(l)[0]??null)});n.setAttribute('aria-current',String(lesson?.id===l.id));nav.append(n)}}if(!lesson){ed.append(E('div','Notebook / Library','cap'),E('h1','Lesson library'),E('p',lessons.length?'Choose a lesson from the index to open your notebook.':'No lessons have been added to this workspace yet.'));return}ed.append(E('div',lesson.topic||'Lesson','cap'),E('h1',lesson.title));const chapter=series.indexOf(lesson.id);
 if(chapter>=0){
-  const key=E('details');key.append(E('summary','Shared notation · RL for LLMs'),reading({title:'One sampled answer',prompt:String.raw`= s_t=(x,y_{<t}),\quad a_t=y_t,\quad z_t=\nabla_\theta\log\pi_\theta(a_t\mid s_t)
-x is the prompt, y the answer, T its length including EOS. In 01 the sequence score is the sum of token scores z. In 02–05 s denotes a prefix. The policy π is the learner, μ the sampler.
-= G_t=\sum_{k=t}^{T-1}\gamma^{k-t}r_k,\qquad A^\pi=Q^\pi-V^\pi
-R is the final reward. Unless stated otherwise γ is one. Scores use natural logs and updates point uphill on reward.`}));ed.append(key);
+  const key=E('details');key.append(E('summary','Shared notation · RL for LLMs'),reading({title:'One sampled answer',prompt:String.raw`In reinforcement learning (RL) for large language models (LLMs), x is a prompt, y a completion and T its generated length, including the end-of-sequence token (EOS). At position t the state sₜ is the prefix and the action aₜ is the sampled token. The subscript < t means “before t”.
+= s_t=(x,y_{<t}),\qquad a_t=y_t
+A policy gives a probability for each possible next token. πθ is the learner, θ its parameters, μ the sampler that generated the data, and πref a separate reference. The vertical bar means “given”. The ratio ρ (rho), also called w in 05, measures movement, not quality.
+= \rho_t=\frac{\pi_\theta(a_t\mid s_t)}{\mu(a_t\mid s_t)}
+∇ means gradient, log is the natural logarithm, and zₜ is a token score. The sequence score s in 01 sums these vectors. Outside 01, s denotes a state.
+= z_t=\nabla_\theta\log\pi_\theta(a_t\mid s_t)
+R is a final reward. With steps numbered from zero, rₖ is the immediate reward at step k and γ the discount. Gₜ is the remaining return. The expected return from a state is V; after choosing a particular action it is Q. Their difference is the advantage A.
+= G_t=\sum_{k=t}^{T-1}\gamma^{k-t}r_k,\qquad A^\pi(s,a)=Q^\pi(s,a)-V^\pi(s)
+In group methods, i indexes an answer and t a position within it. G without a time index counts answers in a group. Aᵢ is an estimated response weight. It is not necessarily the true advantage of each token.
+PPO = Proximal Policy Optimisation. GRPO = Group Relative Policy Optimisation. RLOO = REINFORCE Leave-One-Out. CISPO clips importance sampling weights. KL = Kullback–Leibler divergence. SD = standard deviation.`}));ed.append(key);
 }
 const practice=E('h2','Practice');
 if(chapter>=0){

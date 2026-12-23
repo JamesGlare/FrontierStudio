@@ -126,6 +126,17 @@ class Browser(unittest.TestCase):
             expect(editor.locator(":scope > .essay .formula").first).to_be_visible()
             titles = editor.locator(":scope > .essay h3").all_text_contents()
             self.assertGreaterEqual(len(titles), 3)
+            key = editor.locator(':scope > details').first
+            key.locator('summary').click()
+            expect(key).to_contain_text('ρ (rho)', timeout=1000)
+            key.locator('summary').click()
+            if chapter['id'] in ('rl-03-v1', 'rl-06-v1'):
+                prose = editor.locator(':scope > .essay').all_text_contents()
+                self.assertIn('ρ (rho)', ' '.join(prose))
+                self.assertIn('Group Relative Policy Optimisation', ' '.join(prose))
+            if chapter['id'] == 'rl-03-v1':
+                self.assertIn('From a token weight to a gradient', titles)
+                self.assertIn('When the group says nothing', titles)
             editor.get_by_text("Skip to practice", exact=True).click()
             expect(editor.get_by_role("heading", name="Practice")).to_be_focused()
             editor.get_by_text("Start attempt", exact=True).click()
