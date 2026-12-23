@@ -582,5 +582,59 @@
         ]
       }
     ]
+  },
+  {
+    "id": "rl-06-v1",
+    "title": "06 · From REINFORCE to GRPO and CISPO",
+    "topic": "IV · Policy optimisation · A worked lecture",
+    "status": "available",
+    "blocks": [
+      {
+        "type": "quiz",
+        "id": "b0",
+        "title": "Change only the sign",
+        "prompt": "The ratio is 1.5 and A is negative. Which method still supplies a negative direct gradient coefficient?",
+        "starter": "",
+        "hints": [
+          "Which branch is smaller after multiplication by a negative number?",
+          "For PPO, the ratio is high in the wrong direction."
+        ],
+        "options": [
+          "Both PPO and CISPO",
+          "Only CISPO",
+          "Neither"
+        ]
+      },
+      {
+        "type": "reading",
+        "id": "b1",
+        "title": "Back to “wait” · differentiate by hand",
+        "prompt": "Keep A = +1 for this isolated comparison, use PPO thresholds 0.8 and 1.2 and give CISPO only the upper cap 1.2. Ignore KL and reduction factors. The ratio is 0.15 / 0.10 = 1.5. We compare derivatives with respect to ℓ, not the forward values of different objectives.\n= \\begin{aligned}\\partial_\\ell(\\rho A)&=1.5\\\\ \\partial_\\ell\\min(\\rho A,1.2A)&=0\\\\ \\partial_\\ell[\\operatorname{sg}(1.2A)\\ell]&=1.2\\end{aligned}\nNow make the advantage −1 without changing the ratio. PPO gives −1.5, CISPO −1.2. At ratio 0.5 and advantage −1, PPO gives zero and upper-only CISPO gives −0.5. The sign matters for PPO; the cap acts on the weight in CISPO.\nAt the first exactly on-policy evaluation the ratio is one. With identical advantages, masks, reductions and no separate penalty, the three token gradients agree. If two implementations disagree there, inspect those ingredients before blaming clipping. To isolate clipping in an experiment, reuse identical frozen rollouts, then vary only the surrogate and log the fractions of zeroed and capped tokens by advantage sign.",
+        "starter": "",
+        "hints": []
+      },
+      {
+        "type": "code",
+        "id": "b2",
+        "title": "Build a token-gradient audit",
+        "prompt": "Return the three ascent coefficients for unclipped importance weighting, PPO (0.8, 1.2) and CISPO (upper cap 1.2 only). Assume a positive ratio away from clip boundaries. Ignore reduction and KL.",
+        "starter": "def coefficients(rho, advantage):\n    raise NotImplementedError",
+        "hints": [
+          "Start with the unmodified coefficient.",
+          "For PPO, identify which side is flat for each sign."
+        ],
+        "tests": "from math import isclose\ncases=[(1,2,(2,2,2)),(1.5,1,(1.5,0,1.2)),(1.5,-1,(-1.5,-1.5,-1.2)),(.5,-1,(-.5,0,-.5)),(.5,1,(.5,.5,.5)),(.9,-2,(-1.8,-1.8,-1.8)),(4,0,(0,0,0))]\nfor r,a,want in cases:\n    got=coefficients(r,a)\n    assert len(got)==3 and all(isclose(v,w,abs_tol=1e-8) for v,w in zip(got,want)), (r,a,got,want)\nprint('7 cases passed')"
+      },
+      {
+        "type": "text",
+        "id": "b3",
+        "title": "The penalty that never arrives",
+        "prompt": "Half the batch copies a leaked answer. Would you raise the penalty, change sampling, or investigate the optimiser? Give one statistic that distinguishes your hypotheses.",
+        "starter": "",
+        "hints": [
+          "Group by prompt before you measure variation."
+        ]
+      }
+    ]
   }
 ]

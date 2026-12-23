@@ -38,6 +38,56 @@ class Browser(unittest.TestCase):
         self.page.get_by_text("Start attempt", exact=True).click()
         expect(self.answer).to_have_value("x = 1")
 
+    def test_feedback_receipt(self):
+        def changed_lesson(route):
+            response = route.fetch()
+            library = response.json()
+            library["lessons"][0]["blocks"][0].update(title="Changed", prompt="New prompt")
+            route.fulfill(response=response, json=library)
+
+        self.page.route("**/api/library", changed_lesson)
+        self.start()
+        self.answer.fill('First draft')
+        panel = self.page.locator('article details').first
+        panel.locator('summary').click()
+        panel.get_by_text('Request feedback', exact=True).click()
+        expect(panel.get_by_text('Saved to the queue', exact=False)).to_be_visible(timeout=2000)
+        self.answer.fill('Private edit')
+        panel.get_by_text('Check proposals').click()
+        preview = panel.get_by_label('Message for Hecate')
+        expect(preview).to_be_visible()
+        self.assertIn('First draft', preview.input_value())
+        self.assertNotIn('Private edit', preview.input_value())
+        self.assertNotIn('Output:', preview.input_value())
+        expect(self.answer).to_have_value('Private edit')
+        self.assertIn('· B\nDo it', preview.input_value())
+        expect(panel.get_by_role('status')).to_contain_text('unsaved draft')
+        self.page.get_by_text('Save attempt', exact=True).click()
+        self.page.get_by_text('Attempt saved', exact=False).wait_for()
+        panel.locator('summary').click()
+        panel.get_by_text('Check proposals').click()
+        expect(panel.get_by_role('status')).to_contain_text('older revision')
+
+    def test_immediate_feedback_receipt(self):
+        self.start()
+        server = self.server
+
+        def reply_before_get(route):
+            response = route.fetch()
+            job = server.call("POST", "agent/claim", {}, token=server.token)[1]["request"]
+            self.assertEqual(job["id"], response.json()["id"])
+            path = "agent/requests/" + job["id"] + "/proposal"
+            server.call("POST", path, {"text": "Already reviewed"}, token=server.token)
+            route.fulfill(response=response)
+
+        self.page.route("**/api/requests", reply_before_get)
+        panel = self.page.locator("article details").first
+        panel.locator("summary").click()
+        panel.get_by_text("Request feedback", exact=True).click()
+        expect(panel.get_by_text("Already reviewed")).to_be_visible()
+        expect(panel.get_by_role("status")).to_contain_text("Proposal received")
+        self.assertIn("x = 1", panel.get_by_label("Message for Hecate").input_value())
+
     def test_python_comments(self):
         self.start()
         block = self.page.locator("article").first
@@ -53,7 +103,6 @@ class Browser(unittest.TestCase):
         path = "agent/requests/" + job["id"] + "/proposal"
         body = {"text": "one\rtwo\r\nthree\nfour"}
         self.assertEqual(server.call("POST", path, body, token=server.token)[0], 201)
-        block.locator("summary").click()
         block.get_by_text("Check proposals").click()
         block.get_by_text("Append proposal").click()
         self.page.get_by_text("Proposal appended and saved.").wait_for()
@@ -66,7 +115,7 @@ class Browser(unittest.TestCase):
 
         lessons = json.loads(Path(__file__).with_name("seed.json").read_text())
         chapters = [lesson for lesson in lessons if lesson["id"].startswith("rl-")]
-        self.assertEqual(len(chapters), 5)
+        self.assertEqual(len(chapters), 6)
         with sqlite3.connect(self.server.db) as db:
             db.executemany("INSERT INTO lessons(id, body) VALUES (?, ?)",
                            [(l["id"], json.dumps(l)) for l in chapters])
@@ -107,7 +156,6 @@ class Browser(unittest.TestCase):
         path = "agent/requests/" + job["id"] + "/proposal"
         body = {"text": "Check the baseline."}
         self.assertEqual(server.call("POST", path, body, token=server.token)[0], 201)
-        block.locator("summary").click()
         block.get_by_text("Check proposals").click()
         expect(block.get_by_text(body["text"], exact=True)).to_be_visible()
 

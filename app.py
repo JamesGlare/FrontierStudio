@@ -370,11 +370,40 @@ def create_app(database=None, seed_path=None, secure=None):
     def proposals():
         aid = request.args.get("attempt_id", "")
         owned(aid)
+        job_id = request.args.get("job_id")
         rows = db().execute(
-            "SELECT id,block_id,proposal AS text,revision FROM jobs WHERE uid=? AND attempt_id=? AND proposal IS NOT NULL ORDER BY rowid",
+            "SELECT id,block_id,revision,proposal AS text,snapshot FROM jobs "
+            "WHERE uid=? AND attempt_id=? ORDER BY rowid",
             (g.uid, aid),
         )
-        return jsonify(proposals=[dict(row) for row in rows])
+        replies, latest = [], {}
+        submitted = None
+        for row in rows:
+            latest[row["block_id"]] = row
+            if row["id"] == job_id:
+                submitted = row
+            if row["text"] is not None:
+                replies.append({key: row[key] for key in ("id", "block_id", "revision", "text")})
+
+        def receipt(row):
+            sample = json.loads(row["snapshot"])
+            block = sample["block"]
+            result = {
+                "id": row["id"], "block_id": row["block_id"], "revision": row["revision"],
+                "completed": row["text"] is not None, "answer": sample["answer"],
+                "title": block.get("title"), "prompt": block.get("prompt", ""),
+            }
+            if "output" in sample:
+                result["output"] = sample["output"]
+            return result
+
+        if job_id is not None and submitted is None:
+            abort(404)
+        return jsonify(
+            proposals=replies,
+            pending=[receipt(row) for row in latest.values() if row["text"] is None],
+            receipt=receipt(submitted) if submitted is not None else None,
+        )
 
     @app.post("/api/agent/claim")
     def claim():

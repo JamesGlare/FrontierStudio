@@ -45,7 +45,7 @@ def hosted_app():
         @site.after_request
         def curriculum_version(response):
             if ready and request.path == '/' and response.status_code == 200:
-                response.headers['X-Studio-Curriculum'] = 'rl-lectures-v1'
+                response.headers['X-Studio-Curriculum'] = 'rl-06-feedback-v1'
             return response
 
         @site.route('/setup', methods=['GET', 'POST'])

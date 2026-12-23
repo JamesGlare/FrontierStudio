@@ -114,7 +114,7 @@ class Postgres(unittest.TestCase):
             rows = {r['id']:json.loads(r['body']) for r in conn.execute('SELECT id,body FROM lessons')}
             self.assertEqual(rows['prior']['title'], 'Keep me')
             self.assertIn('rl-foundations-v1', rows)
-            for i in range(2, 6):
+            for i in range(2, 7):
                 blocks = rows.get(f'rl-0{i}-v1', {}).get('blocks', [])
                 self.assertTrue({'quiz', 'reading', 'code'} <= {b['type'] for b in blocks})
 

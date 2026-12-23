@@ -133,6 +133,38 @@ class Platform(unittest.TestCase):
             job = self.call("POST", "agent/claim", {}, token=self.token)[1]["request"]
             self.assertEqual(job["snapshot"]["answer"], expected)
 
+    def test_feedback_receipt_tracks_submission_not_completion_order(self):
+        cookie = self.login()
+        aid = self.call("POST", "attempts", {"lesson_id": "seed"}, cookie)[1]["attempt"]["id"]
+        data = {"b": {"answer": "saved", "output": "first only"}}
+        self.call("PUT", "attempts/" + aid, {"revision": 0, "data": data}, cookie)
+        body = {"attempt_id": aid, "block_id": "b", "revision": 1}
+        ids = []
+        for share in (True, False):
+            job = self.call("POST", "requests", dict(body, share_output=share), cookie)[1]
+            ids.append(job["id"])
+            claim = self.call("POST", "agent/claim", {}, token=self.token)[1]["request"]
+            self.assertEqual(claim["id"], job["id"])
+        url = "proposals?attempt_id=" + aid
+        self.assertNotIn("first only", str(self.call("GET", url, cookie=cookie)[1]))
+        route = "agent/requests/" + ids[1] + "/proposal"
+        self.assertEqual(self.call("POST", route, {"text": "ready"}, token=self.token)[0], 201)
+        result = self.call("GET", url, cookie=cookie)[1]
+        self.assertEqual(result["pending"], [])
+        self.assertNotIn("first only", str(result))
+        self.assertEqual(result["proposals"][0]["id"], ids[1])
+        for index, jid in enumerate(ids):
+            receipt = self.call("GET", url + "&job_id=" + jid, cookie=cookie)[1]["receipt"]
+            self.assertEqual(receipt["id"], jid)
+            self.assertEqual(receipt["completed"], bool(index))
+            self.assertEqual(receipt["title"], "B")
+            self.assertEqual(receipt["prompt"], "Do it")
+            self.assertEqual("output" in receipt, index == 0)
+        for owner in (cookie, self.login("two")):
+            other = self.call("POST", "attempts", {"lesson_id": "seed"}, owner)[1]["attempt"]["id"]
+            path = "proposals?attempt_id=" + other + "&job_id=" + ids[0]
+            self.assertEqual(self.call("GET", path, cookie=owner)[0], 404)
+
     def test_scoped_snapshot_and_proposal(self):
         a, b = self.login(), self.login("two")
         item = self.call("POST", "attempts", {"lesson_id": "seed"}, a)[1]["attempt"]
