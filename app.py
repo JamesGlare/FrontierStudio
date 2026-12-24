@@ -17,6 +17,7 @@ from werkzeug.exceptions import HTTPException
 from werkzeug.security import check_password_hash, generate_password_hash
 
 ROOT = Path(__file__).resolve().parent
+LECTURE_PREFIX = "lecture:"  # Practice IDs are hex only.
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY,email TEXT NOT NULL UNIQUE,pw TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS sessions(hash TEXT PRIMARY KEY,uid INTEGER NOT NULL REFERENCES users,expires INTEGER NOT NULL);
@@ -277,13 +278,37 @@ def create_app(database=None, seed_path=None, secure=None):
         for lesson in lessons:
             if lesson["id"] in lectures:
                 lesson["lecture"] = lectures[lesson["id"]]
-        attempts = [
-            attempt(r)
-            for r in db().execute(
-                "SELECT * FROM attempts WHERE uid=? ORDER BY rowid", (g.uid,)
+        attempts, completed = [], []
+        for row in db().execute("SELECT * FROM attempts WHERE uid=? ORDER BY rowid", (g.uid,)):
+            if row["id"].startswith(LECTURE_PREFIX):
+                if json.loads(row["data"]).get("done"):
+                    completed.append(row["lesson_id"])
+            else:
+                attempts.append(attempt(row))
+        return jsonify(account_id=g.uid, lessons=lessons, attempts=attempts, completed=completed)
+
+    def lecture_target(lid):
+        if not lectures.get(lid):
+            abort(404)
+        row = one("SELECT body FROM lessons WHERE id=? AND (uid IS NULL OR uid=?)", lid, g.uid)
+        if not row:
+            abort(404)
+        return f"{LECTURE_PREFIX}{g.uid}:{lid}", json.loads(row["body"])["title"]
+
+    @app.post("/api/progress")
+    def progress():
+        lid = field_id("lesson_id")
+        done = request.json.get("done")
+        if type(done) is not bool:
+            abort(400, "done must be boolean")
+        with write() as conn:
+            aid, _ = lecture_target(lid)
+            conn.execute(
+                "INSERT INTO attempts(id,uid,lesson_id,data,revision) VALUES(?,?,?,?,0) "
+                "ON CONFLICT(id) DO UPDATE SET data=excluded.data",
+                (aid, g.uid, lid, json.dumps({"done": done})),
             )
-        ]
-        return jsonify(account_id=g.uid, lessons=lessons, attempts=attempts)
+        return jsonify(lesson_id=lid, done=done)
 
     @app.get("/")
     def index():
@@ -433,10 +458,23 @@ def create_app(database=None, seed_path=None, secure=None):
                               and row['proposal'] is None))
         return turns[::-1]
 
+    def lecture_section(lid, bid):
+        aid, title = lecture_target(lid)
+        for index, section in enumerate(lectures[lid]):
+            if bid == f"section-{index}":
+                return aid, title, dict(title=section["title"], prompt=section["prompt"], type="reading")
+        return abort(400, "Unknown lecture section")
+
     @app.get('/api/tutor')
     def read_thread():
-        aid, bid = request.args.get('attempt_id',''), request.args.get('block_id','')
-        owned(aid)
+        bid = request.args.get('block_id', '')
+        if 'lesson_id' in request.args:
+            if set(request.args) != {'lesson_id', 'block_id'}:
+                abort(400, 'Invalid lecture target')
+            aid, _, _ = lecture_section(request.args['lesson_id'], bid)
+        else:
+            aid = request.args.get('attempt_id', '')
+            owned(aid)
         return jsonify(turns=thread(g.uid, aid, bid))
 
     def tutor_text(value, size):
@@ -450,7 +488,7 @@ def create_app(database=None, seed_path=None, secure=None):
 
     @app.post('/api/tutor')
     def ask_tutor():
-        aid, bid, rev = field_id('attempt_id'), field_id('block_id'), revision()
+        bid = field_id('block_id')
         question = tutor_text(request.json.get('question',''), 4000)
         share = request.json.get('share_output')
         if type(share) is not bool:
@@ -459,11 +497,33 @@ def create_app(database=None, seed_path=None, secure=None):
             abort(503, 'Tutor not connected')
         jid = 'h-' + secrets.token_hex(16)
         with write() as conn:
-            row, blocks = owned(aid, rev)
             if g.uid != tutor_owner():
                 abort(403)
-            if bid not in blocks or blocks[bid]['type']=='reading':
-                abort(400, 'Unknown exercise')
+            if 'lesson_id' in request.json:
+                if share or not question or set(request.json) != {
+                    'lesson_id', 'block_id', 'question', 'share_output'
+                }:
+                    abort(400, 'Expected a lecture question without output')
+                lid = field_id('lesson_id')
+                aid, title, block = lecture_section(lid, bid)
+                rev = 0
+                conn.execute(
+                    "INSERT INTO attempts(id,uid,lesson_id,data,revision) VALUES(?,?,?,'{}',0) "
+                    "ON CONFLICT(id) DO NOTHING", (aid, g.uid, lid),
+                )
+                snap = dict(question=question, answer='', lesson=title, lesson_id=lid, block=block)
+            else:
+                aid, rev = field_id('attempt_id'), revision()
+                row, blocks = owned(aid, rev)
+                if bid not in blocks or blocks[bid]['type']=='reading':
+                    abort(400, 'Unknown exercise')
+                value = json.loads(row['data']).get(bid, {})
+                block = blocks[bid]
+                snap = dict(question=question, answer=value.get('answer',block['starter']),
+                            lesson=json.loads(row['body'])['title'], lesson_id=row['lesson_id'],
+                            block={k:block[k] for k in ('title','prompt','type')})
+                if share:
+                    snap['output'] = value.get('output','')
             if one("SELECT 1 FROM jobs WHERE uid=? AND attempt_id=? AND block_id=? "
                    "AND substr(id,1,2)='h-' AND proposal IS NULL", g.uid, aid, bid):
                 abort(409, 'Already waiting for a reply')
@@ -473,13 +533,6 @@ def create_app(database=None, seed_path=None, secure=None):
                          ('live-tutor', now+600))
             if one('SELECT count FROM limits WHERE key=?', 'live-tutor')['count']>20:
                 abort(429, 'Please try again in a few minutes')
-            value = json.loads(row['data']).get(bid, {})
-            block = blocks[bid]
-            snap = dict(question=question, answer=value.get('answer',block['starter']),
-                        lesson=json.loads(row['body'])['title'], lesson_id=row['lesson_id'],
-                        block={k:block[k] for k in ('title','prompt','type')})
-            if share:
-                snap['output'] = value.get('output','')
             conn.execute('INSERT INTO jobs(id,uid,attempt_id,block_id,revision,snapshot) VALUES(?,?,?,?,?,?)',
                          (jid, g.uid, aid, bid, rev, json.dumps(snap)))
         return jsonify(id=jid), 201
@@ -656,6 +709,8 @@ def revision():
 
 
 def owned(aid, rev=None):
+    if aid.startswith(LECTURE_PREFIX):
+        abort(404)
     row = one(
         "SELECT a.*,l.body FROM attempts a JOIN lessons l ON l.id=a.lesson_id WHERE a.id=? AND a.uid=?",
         aid,

@@ -8,10 +8,21 @@
 .turn{margin:16px 0;padding-left:14px;border-left:3px solid var(--line)}
 .turn .cap{margin:10px 0 4px}.turn .note{margin:6px 0}.thread textarea{min-height:72px}
 .thread button:disabled{opacity:.6;cursor:wait}.thread .error{color:#823d24}
-</style></head><body><header><span class="brand">Frontier</span><div class="row"><span class="cap">Private workspace</span><button id="logout" hidden>Sign out</button></div></header><main class="wrap"><div id="status" class="status" role="status" aria-live="polite"></div><section id="login" class="login"><div class="cover"><div class="cap">Frontier / Learning studio</div><div><h1>Your study notebook.</h1><p>Work through a lesson, test an idea, and return to what you wrote.</p></div><div class="cap">Personal edition</div></div><form method="post" id="form" class="sign"><div class="cap">Workspace access</div><h2>Sign in</h2><label for="email">Email address</label><input disabled id="email" name="email" type="email" autocomplete="username" required><label for="password">Password</label><input disabled id="password" name="password" type="password" autocomplete="current-password" required><button disabled type="submit" class="primary">Sign in to workspace</button></form></section><section id="workspace" class="layout" hidden><nav id="nav" class="nav" aria-label="Lesson library"></nav><section id="editor" class="editor" aria-label="Lesson notebook"></section></section></main><footer class="cap">Frontier / Study notebook</footer>
+
+.nav{max-height:calc(100vh - 40px);overflow-y:auto;position:sticky;top:20px;align-self:start;scrollbar-width:thin}
+.nav button{font-size:.92rem;padding:8px 6px;line-height:1.35}.nav button.read:after{content:' ✓';color:#487440}
+.editor h1{font-size:clamp(2.2rem,4.7vw,3.8rem);text-wrap:balance}.intro{font:1.3rem/1.55 Georgia,serif;max-width:49ch}
+button.contents{width:100%;text-align:left;display:flex;justify-content:space-between;align-items:baseline;gap:14px;border:0;border-bottom:1px solid var(--line);border-radius:0;font:1.15rem/1.4 Georgia,serif;padding:14px 0;background:none}
+button.contents:hover,button.plain:hover{color:#785416;text-decoration:underline}.contents small{font:.83rem/1.4 'Segoe UI',sans-serif;color:var(--muted)}
+button.plain{background:none;border:0;color:var(--green);padding:6px 0;text-align:left}.citation{display:grid;gap:4px;padding:12px 0;border-bottom:1px solid var(--line)}.citation a{color:var(--green)}
+dialog{background:var(--paper);color:var(--ink);border:1px solid var(--line);padding:24px;width:min(670px,92vw);height:80vh;overflow-wrap:anywhere}dialog::backdrop{background:#102e2980}dialog h3{margin-top:24px}
+.discuss{font:1rem/1.5 'Segoe UI',sans-serif}.discuss summary{font-size:.89rem;font-weight:500}.discuss[open]{border-block:1px solid var(--line);padding:15px 0}.essay p{color:#324941}.chapterFoot{margin:28px 0}#editor{scroll-margin-top:22px}.essay{scroll-margin-top:22px}
+@media(max-width:700px){.nav{position:static;max-height:28vh}.layout{grid-template-columns:minmax(0,1fr)}.essay{font-size:1.08rem}.contents small{max-width:40%}}
+</style></head><body><header><span class="brand">Frontier</span><div class="row"><span class="cap">Private workspace</span><button id="logout" hidden>Sign out</button></div></header><main class="wrap"><div id="status" class="status" role="status" aria-live="polite"></div><section id="login" class="login"><div class="cover"><div class="cap">Frontier / Learning studio</div><div><h1>Your study notebook.</h1><p>Work through a lesson, test an idea, and return to what you wrote.</p></div><div class="cap">Personal edition</div></div><form method="post" id="form" class="sign"><div class="cap">Workspace access</div><h2>Sign in</h2><label for="email">Email address</label><input disabled id="email" name="email" type="email" autocomplete="username" required><label for="password">Password</label><input disabled id="password" name="password" type="password" autocomplete="current-password" required><button disabled type="submit" class="primary">Sign in to workspace</button></form></section><section id="workspace" class="layout" hidden><nav id="nav" class="nav" aria-label="Lesson library"></nav><section id="editor" class="editor" aria-label="Lesson notebook"></section></section></main><dialog id="references" aria-label="Course reference"></dialog><footer class="cap">Frontier / Study notebook</footer>
 <script>
 'use strict';
 (()=>{
+let completed=new Set();
 let account=null, recovery=null;
 const questions=new Map();
 const conflict='This attempt changed elsewhere. Your edits have not been overwritten. Copy your draft before reloading.';
@@ -23,7 +34,7 @@ async function task(fn){if(busy)return;busy=true;for(const id of ['workspace','l
 function btn(text,fn,cls){const n=E('button',text,cls);n.type='button';n.onclick=()=>task(fn);return n}
 function stop(){if(run){clearTimeout(run.timer);run.frame.remove();run.stop.disabled=true;run=null}}
 function lock(expired=false){
-  questions.clear();
+  $('references').close();$('references').replaceChildren();completed.clear();questions.clear();
   stop();
   recovery=expired&&dirty&&account!=null&&attempt
     ? {account,id:attempt.id,lessonId:lesson.id,revision:attempt.revision,draft} : null;
@@ -33,6 +44,7 @@ async function library(){
   const j=await api('/api/library'), saved=recovery;
   recovery=null;
   account=j.account_id;
+  completed=new Set(j.completed||[]);
   lessons=j.lessons;attempts=[...j.attempts].reverse();
   $('login').hidden=true;$('workspace').hidden=$('logout').hidden=false;
   if(saved&&saved.account===account){
@@ -45,7 +57,8 @@ async function library(){
       else msg('Unsaved changes recovered.');
     }
   }
-  render();
+  const linked=course().find(l=>'#'+l.id===location.hash);
+  if(linked&&!lesson)activate(linked,historyFor(linked)[0]??null);else render();
 }
 $('form').onsubmit=e=>{e.preventDefault();task(async()=>{await api('/api/login','POST',{email:$('email').value.trim(),password:$('password').value});$('password').value='';await library()})};
 for(const control of $('form').elements)control.disabled=false;
@@ -60,7 +73,7 @@ async function persist(data=draft){
   if(attempts.find(a=>a.id===attempt.id)?.revision!==attempt.revision)throw Error(conflict);
   const j=await api('/api/attempts/'+enc(attempt.id),'PUT',{revision:attempt.revision,data});remember(j.attempt??j);dirty=false}
 async function save(){stop();if(dirty)await persist();render();msg('Attempt saved · revision '+attempt.revision)}
-async function create(){if(!leave())return;const j=await api('/api/attempts','POST',{lesson_id:lesson.id});const a=j.attempt??j;remember(a);activate(lesson,a);if(series.includes(lesson.id))requestAnimationFrame(()=>$('answer-0')?.focus())}
+async function create(){if(!leave())return;const j=await api('/api/attempts','POST',{lesson_id:lesson.id});const a=j.attempt??j;remember(a);activate(lesson,a);if(isCourse(lesson)||series.includes(lesson.id))requestAnimationFrame(()=>$('answer-0')?.focus())}
 const series=['rl-foundations-v1','rl-02-v1','rl-03-v1','rl-04-v1','rl-05-v1','rl-06-v1'];
 function sketch(line){
   const fork=line.startsWith('!'), labels=line.slice(1).split('|');
@@ -82,17 +95,107 @@ function sketch(line){
 function reading(b){
   const section=E('section',null,'essay');section.append(E('h3',b.title));
   for(const line of b.prompt.split('\n')){
-    const paper=line.match(/^@(\d{4}\.\d{5}(?:v\d+)?)\|(.+)$/);
-    if(paper){const a=E('a',paper[2]+' ↗');a.href='https://arxiv.org/abs/'+paper[1];a.target='_blank';a.rel='noopener noreferrer';section.append(a)}
+    const paper=reference(line);
+    if(paper)section.append(paper);
     else if(line.startsWith('= ')){const n=E('div',null,'formula');section.append(n);math(n,line.slice(2))}
     else if(/^[!>]/.test(line))section.append(sketch(line));
     else section.append(E('p',line));
   }
   return section;
 }
-function render(){const nav=$('nav'),ed=$('editor');nav.replaceChildren(E('div','Lesson index','cap'),E('h2','Library'));ed.replaceChildren();const book=series.map(id=>lessons.find(l=>l.id===id)).filter(Boolean);
-const other=lessons.filter(l=>!series.includes(l.id));
-for(const [title,group] of [...(book.length?[['RL for LLMs',book]]:[]),['Continue',other.filter(l=>historyFor(l).length||l.status!=='planned')],['Planned',other.filter(l=>!historyFor(l).length&&l.status==='planned')]]){nav.append(E('div',title,'cap group'));if(!group.length)nav.append(E('small','No lessons here yet.'));for(const l of group){const n=btn(l.id===series[0]?'01 · '+l.title:l.title,()=>{if(leave())activate(l,historyFor(l)[0]??null)});n.setAttribute('aria-current',String(lesson?.id===l.id));nav.append(n)}}if(!lesson){ed.append(E('div','Notebook / Library','cap'),E('h1','Lesson library'),E('p',lessons.length?'Choose a lesson from the index to open your notebook.':'No lessons have been added to this workspace yet.'));return}ed.append(E('div',lesson.topic||'Lesson','cap'),E('h1',lesson.title));const chapter=series.indexOf(lesson.id);
+const parts=['I · Foundations','II · Credit assignment and variance','III · Policy optimisation','IV · Asynchronous RL and stability','V · Production systems'];
+const partOf=l=>parts[[3,6,10,12,14].findIndex(x=>Number(l.id.slice(-2))<=x)];
+const isCourse=l=>/^course-\d\d$/.test(l?.id);
+const course=()=>lessons.filter(isCourse).sort((a,b)=>a.id.localeCompare(b.id));
+function openLesson(l,section){
+  if(!leave())return;
+  activate(l,historyFor(l)[0]??null);
+  window.history.replaceState(null,'',isCourse(l)?'#'+l.id:location.pathname);
+  requestAnimationFrame(()=>($(section)||$('editor')).scrollIntoView());
+}
+function reference(line){
+  const ref=line.match(/^@([^|]+)\|(.+)$/);
+  if(!ref)return null;
+  const id=ref[1],a=E('a',ref[2]+' ↗');
+  if(/^\d{4}\.\d{4,5}(?:v\d+)?$/.test(id))a.href='https://arxiv.org/abs/'+id;
+  else if(/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/blob\/[0-9a-f]{40}\/[\w./-]+(?:#L\d+(?:-L?\d+)?)?$/.test(id))a.href=id;
+  else return null;
+  a.target='_blank';a.rel='noopener noreferrer';return a;
+}
+function indexPage(mode){
+  const papers=mode==='papers', dialog=$('references'),list=E('div'),input=E('input'),label=E('label',papers?'Search papers and code':'Search notation');
+  input.type='search';input.id='refSearch';label.htmlFor=input.id;
+  const bar=E('div',null,'row spread');
+  bar.append(E('h2',papers?'Research library':'Notation index'),btn('Close',()=>dialog.close()));
+  dialog.replaceChildren(bar,label,input,list);
+  function search(){
+    const q=input.value.toLowerCase().trim();list.replaceChildren();
+    for(const l of course()){
+      const rows=[];
+      if(papers){
+        for(const [j,s] of l.lecture.entries())for(const line of s.prompt.split('\n')){
+          const a=reference(line);if(!a||![line,l.title,s.title].join(' ').toLowerCase().includes(q))continue;
+          const row=E('div',null,'citation');row.append(a,btn(s.title,()=>jump(l,'section-'+j),'plain'));rows.push(row);
+        }
+      }else for(const [word,meaning] of Object.entries(l.glossary||{})){
+        if(![word,meaning,l.title].join(' ').toLowerCase().includes(q))continue;
+        const row=E('div',null,'citation');row.append(btn(word,()=>jump(l),'plain'),E('span',meaning));rows.push(row);
+      }
+      if(rows.length)list.append(E('h3',l.title),...rows);
+    }
+    if(!list.children.length)list.append(E('p','No matches. Try another term.'));
+  }
+  function jump(l,s){dialog.close();if(l===lesson)($(s)||$('editor')).scrollIntoView();else openLesson(l,s)}
+  input.oninput=search;search();dialog.showModal();input.focus();
+}
+function drawIndex(nav,ed){
+  const chapters=course(), book=series.map(id=>lessons.find(l=>l.id===id)).filter(Boolean);
+  const other=lessons.filter(l=>!series.includes(l.id)&&!isCourse(l));
+  const groups=[];
+  if(chapters.length){
+    nav.append(btn('Course overview',()=>{if(!leave())return;activate(null,null);window.history.replaceState(null,'',location.pathname);window.scrollTo(0,0)}),btn('Notation index',()=>indexPage('terms')),btn('Research library',()=>indexPage('papers')));
+    const tally=E('div',`${chapters.filter(l=>completed.has(l.id)).length} / ${chapters.length} read`,'cap group');tally.id='progress';nav.append(tally);
+    for(const part of parts)groups.push([part,chapters.filter(l=>partOf(l)===part)]);
+  }
+  groups.push(['Interview challenges',other.filter(l=>historyFor(l).length||l.status!=='planned')],['Planned',other.filter(l=>!historyFor(l).length&&l.status==='planned')],['Earlier RL notebooks',book]);
+  for(const [title,group] of groups){
+    if(!group.length)continue;
+    nav.append(E('div',title,'cap group'));
+    for(const l of group){
+      const n=btn(l.id===series[0]?'01 · '+l.title:l.title,()=>openLesson(l));
+      n.dataset.lesson=l.id;n.setAttribute('aria-current',String(lesson?.id===l.id));
+      n.classList.toggle('read',completed.has(l.id));nav.append(n);
+    }
+  }
+  if(lesson)return;
+  if(!chapters.length){ed.append(E('h1','Lesson library'),E('p',lessons.length?'Choose a lesson from the index.':'No lessons have been added to this workspace yet.'));return}
+  ed.append(E('div','Frontier Studio   /   Course notes','cap'),E('h1','Reinforcement learning for language models'),E('p','One prompt, four possible answers. Follow the same tiny model from its first decision to a training run with delayed rollouts.','intro'));
+  const next=chapters.find(l=>!completed.has(l.id));
+  if(next)ed.append(btn((historyFor(next).length?'Continue · ':'Read · ')+next.title,()=>openLesson(next),'primary'));
+  const search=E('input'),label=E('label','Find a concept, paper or exercise');search.type='search';search.id='find';label.htmlFor='find';ed.append(label,search);
+  const list=E('div');ed.append(list);
+  function filter(){
+    list.replaceChildren();const q=search.value.toLowerCase().trim();
+    for(const part of parts){
+      const rows=[];
+      for(const l of chapters.filter(l=>partOf(l)===part)){
+        const matches=b=>[b.title,b.prompt].join(' ').toLowerCase().includes(q);
+        const j=l.lecture.findIndex(matches),k=l.blocks.findIndex(matches);
+        if(q&&j<0&&k<0&&!l.title.toLowerCase().includes(q))continue;
+        const row=btn(l.title,()=>openLesson(l,!q?null:j>=0?'section-'+j:k>=0?'practice':null),'contents');
+        row.append(E('small',q?(l.lecture[j]||l.blocks[k])?.title:completed.has(l.id)?'Read ✓':historyFor(l).length?'In progress':'↗'));rows.push(row);
+      }
+      if(rows.length)list.append(E('div',part,'cap group'),...rows);
+    }
+    if(!list.children.length)list.append(E('p','No matching chapters.'));
+  }
+  search.oninput=filter;filter();
+}
+function render(){
+  const nav=$('nav'),ed=$('editor');nav.replaceChildren();ed.replaceChildren();
+  drawIndex(nav,ed);if(!lesson)return;
+  ed.append(E('div',isCourse(lesson)?partOf(lesson):lesson.topic||'Lesson','cap'),E('h1',lesson.title));
+const chapter=series.indexOf(lesson.id);
 if(chapter>=0){
   const key=E('details');key.append(E('summary','Shared notation · RL for LLMs'),reading({title:'One sampled answer',prompt:String.raw`In reinforcement learning (RL) for large language models (LLMs), x is a prompt, y a completion and T its generated length, including the end-of-sequence token (EOS). At position t the state sₜ is the prefix and the action aₜ is the sampled token. The subscript < t means “before t”.
 = s_t=(x,y_{<t}),\qquad a_t=y_t
@@ -105,12 +208,37 @@ R is a final reward. With steps numbered from zero, rₖ is the immediate reward
 In group methods, i indexes an answer and t a position within it. G without a time index counts answers in a group. Aᵢ is an estimated response weight. It is not necessarily the true advantage of each token.
 PPO = Proximal Policy Optimisation. GRPO = Group Relative Policy Optimisation. RLOO = REINFORCE Leave-One-Out. CISPO clips importance sampling weights. KL = Kullback–Leibler divergence. SD = standard deviation.`}));ed.append(key);
 }
-const practice=E('h2','Practice');
-if(chapter>=0){
+const practice=E('h2','Practice');practice.id='practice';
+if(chapter>=0||isCourse(lesson)){
   practice.tabIndex=-1;
   ed.append(btn('Skip to practice',()=>requestAnimationFrame(()=>practice.focus())));
-  for(const section of lesson.lecture||[])ed.append(reading(section));
+  for(const [i,s] of (lesson.lecture||[]).entries()){
+    const section=reading(s);section.id='section-'+i;
+    if(isCourse(lesson)){
+      const panel=E('details',null,'discuss');panel.append(E('summary','Ask Hecate about this section'));
+      attachThread(panel,{id:section.id},'lecture-'+i,true);section.append(panel);
+    }
+    ed.append(section);
+  }
   for(const b of lesson.blocks)if(b.type==='reading')ed.append(reading(b));
+  if(isCourse(lesson)){
+    const chapters=course(),pos=chapters.indexOf(lesson),next=chapters[pos+1];
+    const foot=E('div',null,'row chapterFoot');
+    const status=E('small','');status.setAttribute('role','status');
+    const title=()=>completed.has(lesson.id)?'Mark as unread':'Mark as read';
+    const mark=btn(title(),async()=>{
+      const done=!completed.has(lesson.id);
+      try{await api('/api/progress','POST',{lesson_id:lesson.id,done})}
+      catch(e){status.textContent='Progress not saved.';throw e}
+      if(done)completed.add(lesson.id);else completed.delete(lesson.id);
+      mark.textContent=title();status.textContent='Saved';
+      $('progress').textContent=`${chapters.filter(l=>completed.has(l.id)).length} / ${chapters.length} read`;
+      document.querySelector('#nav [aria-current=true]').classList.toggle('read',done);
+    });
+    foot.append(mark,status);
+    if(next)foot.append(btn('Next · '+next.title,()=>openLesson(next),'plain'));
+    ed.append(foot);
+  }
   ed.append(practice);
 }
 const hist=historyFor(lesson);if(!attempt){ed.append(E('p',lesson.status==='planned'?'This lesson is planned.':'Start a new attempt to edit the exercises.'),btn('Start attempt',create,'primary'));
@@ -130,28 +258,29 @@ function tutorText(text){
   }
   return body;
 }
-function tutorTurn(turn){
+function tutorTurn(turn,lecture){
   const item=E('div',null,'turn'),revision=E('div',null,'cap');
+  if(lecture)item.append(E('div','Your question','cap'));else{
   revision.dataset.revision=turn.revision;
   revision.textContent=(turn.revision===attempt.revision?'Revision ':'Older revision ')+turn.revision;
   item.append(revision,E('small',turn.shared_output?'Your answer · output shared':'Your answer'),
-    E('div',turn.answer,'note preserve'));
+    E('div',turn.answer,'note preserve'));}
   if(turn.question)item.append(tutorText(turn.question));
   item.append(E('div','Hecate','cap'));
   if(turn.reply!==null)item.append(tutorText(turn.reply));
   else item.append(E('small',turn.working?'Working on your reply…':'Waiting for Hecate…'));
   return item;
 }
-function attachThread(panel,b,i){
-  const target={attempt_id:attempt.id,block_id:b.id},key=JSON.stringify(target);
+function attachThread(panel,b,i,lecture=false){
+  const target=lecture?{lesson_id:lesson.id,block_id:b.id}:{attempt_id:attempt.id,block_id:b.id},key=JSON.stringify(target);
   const root=E('section',null,'thread'),history=E('div'),status=E('small'),row=E('div',null,'row');
-  const label=E('label','Question (optional)'),question=E('textarea'),share=E('input');
+  const label=E('label',lecture?'Question about this section':'Question (optional)'),question=E('textarea'),share=E('input');
   const ask=btn('Ask Hecate',send,'primary');
   question.id='question-'+i;label.htmlFor=question.id;question.rows=2;
-  question.placeholder='Leave blank for feedback on your answer.';
+  question.placeholder=lecture?'Which step should we unpack?':'Leave blank for feedback on your answer.';
   question.value=questions.get(key)||'';
   question.oninput=()=>questions.set(key,question.value);
-  root.append(history,label,question,E('p','Asking saves this attempt and sends Hecate this exercise, your answer and question. Replies appear here automatically.'));
+  root.append(history,label,question,E('p',lecture?'Shares this section and your question, not your exercise answers. Replies appear here.':'Asking saves this attempt and sends Hecate this exercise, your answer and question. Replies appear here automatically.'));
   if(b.type==='code'){
     const consent=E('label');share.type='checkbox';
     consent.append(share,' Include this exercise’s output');root.append(consent);
@@ -168,7 +297,7 @@ function attachThread(panel,b,i){
     try{
       const {turns}=await api('/api/tutor?'+new URLSearchParams(target));
       if(!active()||generation!==current)return;
-      history.replaceChildren(...turns.map(tutorTurn));
+      history.replaceChildren(...turns.map(t=>tutorTurn(t,lecture)));
       const pending=turns.some(t=>t.reply===null);
       ask.disabled=pending;
       notice(pending?'Checking for a reply automatically…':turns.length?'Ready for a follow-up.':'');
@@ -188,16 +317,17 @@ function attachThread(panel,b,i){
     notice('Loading conversation…');load();
   };
   async function send(){
-    stop();ask.disabled=true;notice('Sending…');
+    if(lecture&&!question.value.trim()){notice('Add a question first.',true);return}
+    if(!lecture)stop();ask.disabled=true;notice('Sending…');
     try{
-      if(dirty){
+      if(!lecture&&dirty){
         await persist();
         $('saveState').textContent='Saved · revision '+attempt.revision;
         const option=$('versions').selectedOptions[0];
         option.textContent=option.textContent.split(' · ')[0]+' · revision '+attempt.revision;
         for(const n of document.querySelectorAll('.turn [data-revision]'))n.textContent='Older revision '+n.dataset.revision;
       }
-      await api('/api/tutor','POST',{...target,revision:attempt.revision,question:question.value,share_output:share.checked});
+      await api('/api/tutor','POST',{...target,...(lecture?{}:{revision:attempt.revision}),question:question.value,share_output:share.checked});
       question.value='';questions.delete(key);share.checked=false;
       notice('Sent. Loading conversation…');load();
     }catch(e){
@@ -214,6 +344,7 @@ function attachThread(panel,b,i){
 function pythonComment(text){return text.split(/\r\n?|\n/).map(x=>'# '+x).join('\n')}
 function block(b,i){const d=entry(b),sec=E('article',null,'panel'),title=b.title||`Exercise ${i+1}`,ta=E('textarea'),prompt=E('p',b.prompt,'preserve'),preview=E('div',null,'preview');sec.append(E('div',`${String(i+1).padStart(2,'0')} / ${b.type}`,'cap'),E('h3',title),prompt);ta.value=d.answer??b.starter??'';ta.id='answer-'+i;const label=E('label',b.type==='math'?'Your expression (LaTeX)':b.type==='code'?'Python editor':'Your answer');label.htmlFor=ta.id;if(b.type==='code'||b.type==='math'){ta.className='code';ta.spellcheck=false}if(b.type==='quiz'&&b.options?.length){const opts=E('div',null,'row');b.options.forEach(o=>opts.append(btn(o,()=>{ta.value=o;ta.dispatchEvent(new Event('input'))})));sec.append(opts)}sec.append(label,ta);ta.oninput=()=>{d.answer=ta.value;changed();if(b.type==='math')math(preview,ta.value)};if(b.type==='math'){sec.append(preview);math(preview,ta.value)}const actions=E('div',null,'row');if(b.type==='code'){ta.rows=8;const out=E('pre',d.output||'No output yet.'),halt=btn('Stop',()=>{stop();msg('Run stopped.')});halt.disabled=true;actions.append(btn('Run Python',()=>launch(b,d,ta.value,out,halt)),halt);if(b.tests)actions.append(btn('Run tests',()=>launch(b,d,ta.value+'\n\n'+b.tests,out,halt)));sec.append(actions,out)}const hints=b.hints||[],count=Math.min(hints.length,Math.max(0,Number(d.hints)||0));if(hints.length){const notes=E('div');for(let j=0;j<count;j++){const h=String(hints[j]);const note=E('p',`Hint ${j+1}: ${h}`,'note preserve');if(b.type==='math'&&lesson.id===series[0]){note.classList.add('formula');math(note,h)}notes.append(note,btn(`Append hint ${j+1} to answer`,()=>{if(!confirm('Append this hint after your existing work?'))return;ta.value+=(ta.value?'\n\n':'')+(b.type==='code'?pythonComment(h):h);ta.dispatchEvent(new Event('input'))}))}if(count<hints.length)notes.append(btn(`Reveal next hint (${count+1}/${hints.length})`,()=>{if(!confirm('Reveal the next hint? Your answer will stay unchanged.'))return;d.hints=count+1;changed();stop();render()}));sec.append(notes)}const tutor=E('details'),share=E('input'),check=E('label'),row=E('div',null,'row');tutor.id='tutor-'+b.id;share.type='checkbox';check.append(share,document.createTextNode(' Include this block’s output'));tutor.append(E('summary','Adaptive tutor · Hecate'));
 attachThread(tutor,b,i);
+if(isCourse(lesson)){sec.append(tutor);return sec}
 tutor.append(E('div','Manual feedback queue','cap manual'),E('small','No automatic reply here. Copy your saved message to Telegram or check for earlier proposals.'),check);const receipt=E('div');receipt.setAttribute('role','status');
 async function feedback(send){
   stop();receipt.textContent=send?'Saving request…':'Checking…';

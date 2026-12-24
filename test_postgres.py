@@ -142,6 +142,16 @@ class Postgres(unittest.TestCase):
             c=hosted_app().test_client()
             self.assertEqual(c.post('/api/login',base_url=origin,headers={'Origin':origin},json=details).status_code,200)
             self.assertEqual(len(c.get('/api/library',base_url=origin).json['lessons']),len(json.loads(Path('seed.json').read_text())))
+            def post(path, **body):
+                return c.post('/api/'+path,base_url=origin,headers={'Origin': origin},json=body)
+            c.application.config['TUTOR_HASH'] = secrets.token_hex(32)
+            lid='course-14'
+            self.assertIn(post('progress',lesson_id=lid,done=True).status_code,(200,201,204))
+            self.assertEqual(post('tutor',lesson_id=lid,block_id='section-0',question='Explain the first score',share_output=False).status_code,201)
+            lib=c.get('/api/library',base_url=origin).json
+            self.assertIn(lid,lib['completed'])
+            self.assertFalse(lib['attempts'])
+            self.assertEqual(c.get('/api/tutor?lesson_id=course-14&block_id=section-0',base_url=origin).json['turns'][0]['question'],'Explain the first score')
 
     def test_seed(self):
         import postgres_store

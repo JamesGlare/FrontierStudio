@@ -636,5 +636,1028 @@
         ]
       }
     ]
+  },
+  {
+    "id": "course-01",
+    "title": "01 · Reinforcement learning from first principles",
+    "status": "available",
+    "topic": "Decisions · 45 min · From one outcome to expected return",
+    "blocks": [
+      {
+        "id": "trace",
+        "type": "text",
+        "title": "01 · Reconstruct a failed run",
+        "prompt": "Write the states, actions, rewards and returns for L−. Which quantity would you need before preferring R?",
+        "starter": "Before each choice: \nAfter each choice: \nTo compare: ",
+        "hints": [
+          "Keep the sign out of the state before decision two.",
+          "Contrast one observed return with the average over possible continuations."
+        ]
+      },
+      {
+        "id": "shift",
+        "type": "math",
+        "title": "02 · Move probability mass",
+        "prompt": "Let u and v be the fixed probabilities of + after L and R. Let δ (delta) be a change in p that keeps p + δ between zero and one. Write F(p) for expected return as a function of p. Derive the difference below, then find when changing p is irrelevant.",
+        "starter": "\\begin{aligned}F(p)&=?\\\\ F(p+\\delta)-F(p)&=?\\\\ &=?\\end{aligned}",
+        "hints": [
+          "P_\\theta(R\\mid x)=1-p",
+          "1-(p+\\delta)=(1-p)-\\delta"
+        ]
+      },
+      {
+        "id": "leaves",
+        "type": "code",
+        "title": "03 · Account for every path",
+        "prompt": "Given probabilities p of L, u of + after L and v of + after R, return a tuple (mass of L+, mass of L−, mass of R+, mass of R−, expected starting return). Inputs lie in [0, 1], including limiting policies. Use exact enumeration, not sampling.",
+        "starter": "def tree(p, u, v):\n    raise NotImplementedError\n",
+        "hints": [
+          "Start by splitting a unit mass between the branches.",
+          "Check that the two leaves under L sum to p."
+        ],
+        "tests": "from math import isclose\nfor args, want in [((.6,.75,.25),(.45,.15,.1,.3,.55)), ((0,1,.2),(0,0,.2,.8,.2)), ((1,0,1),(0,1,0,0,0)), ((.3,.4,.4),(.12,.18,.28,.42,.4))]:\n    out = tree(*args)\n    assert isinstance(out, tuple) and len(out)==5, out\n    assert all(isclose(a,b,abs_tol=1e-10) for a,b in zip(out,want)), (args,out)\n    assert isclose(sum(out[:4]),1)\nprint('PASS · branch masses and returns')"
+      },
+      {
+        "id": "support",
+        "type": "quiz",
+        "title": "04 · Would more logs settle it?",
+        "prompt": "A deployed policy always chooses L. You no longer know either conditional success rate. With no assumptions linking branches, what can further runs of this same policy identify? Explain.",
+        "starter": "",
+        "hints": [
+          "Which branch can appear in the logs?",
+          "Imagine two worlds that agree on L but disagree on R."
+        ],
+        "options": [
+          "Both rates, given enough runs",
+          "Only the rate after L",
+          "Neither rate, because the first choice is deterministic"
+        ]
+      }
+    ],
+    "glossary": {
+      "RL": "Reinforcement learning improves a decision rule using rewards from interaction.",
+      "Episode": "One run from the initial prompt until termination.",
+      "x": "The fixed prompt, shared by every run here.",
+      "t": "Decision number, starting at one.",
+      "State": "Information sufficient to predict rewards and transitions given the action.",
+      "Action": "A choice made by the agent, here one generated token.",
+      "π": "Pi, the policy giving probabilities to actions at each state.",
+      "θ": "Theta, the natural log of the odds of L rather than R.",
+      "Trajectory": "One ordered record of states, actions and rewards.",
+      "rₜ": "Reward received immediately after action t.",
+      "Gₜ": "Return, the sum of rewards from decision t through termination.",
+      "Jₓ": "Mean return from the start under the current policy for prompt x.",
+      "Verifier": "A rule that evaluates the completed response.",
+      "MDP": "Markov decision process, a model with state-dependent choices and a reward and transition law."
+    }
+  },
+  {
+    "id": "course-02",
+    "title": "02 · Bellman equations for language models",
+    "status": "available",
+    "topic": "Prefix values · 45 min · Tokens, tool calls and bandits",
+    "blocks": [
+      {
+        "id": "ownership",
+        "type": "text",
+        "title": "01 · Who produced the tokens?",
+        "prompt": "A model requests a lookup, receives a page, then writes a conclusion. Specify the state before the conclusion and which text belongs to the model’s actions. Explain what fails if the page is deleted rather than excluded from the action count.",
+        "starter": "State: \nActions: \nDeletion changes: ",
+        "hints": [
+          "Distinguish conditioning on text from choosing it.",
+          "Could the conclusion depend on a number in the page?"
+        ]
+      },
+      {
+        "id": "center",
+        "type": "math",
+        "title": "02 · A test for a value table",
+        "prompt": "At any nonterminal state s, prove that the policy-weighted advantage has mean zero. Then substitute a maximum for V while leaving Q and π unchanged. Evaluate that modified mean at x.",
+        "starter": "\\begin{aligned}\\sum_a\\pi(a\\mid s)A^\\pi(s,a)&=?\\\\ &=?\\\\ \\text{Modified mean at }x&=?\\end{aligned}",
+        "hints": [
+          "\\sum_a\\pi(a\\mid s)=1",
+          "\\sum_a\\pi(a\\mid s)V^\\pi(s)=V^\\pi(s)\\sum_a\\pi(a\\mid s)"
+        ]
+      },
+      {
+        "id": "backup",
+        "type": "code",
+        "title": "03 · Back up two levels",
+        "prompt": "Each entry in actions is (policy probability, immediate reward, list of (transition probability, next value) pairs). Each probability distribution is normalized and nonempty. Use [(1, 0)] after termination. Return (list of action values, state value, list of advantages) in input order. Include zero-probability actions in the lists; their transition laws are supplied.",
+        "starter": "def backup(actions):\n    raise NotImplementedError\n",
+        "hints": [
+          "For each action, take an average over outcomes before mixing actions.",
+          "An immediate cost belongs to one call, not one charge per possible outcome."
+        ],
+        "tests": "from math import isclose\ncases = [\n ([(.6,0,[(1,.75)]),(.4,0,[(1,.25)])], [.75,.25], .55),\n ([(.75,1,[(1,0)]),(.25,0,[(1,0)])], [1,0], .75),\n ([(.5,-.1,[(.8,.9),(.2,.1)]),(.5,0,[(1,.55)])], [.64,.55], .595),\n ([(1,-2,[(1,0)]),(0,3,[(1,0)])], [-2,3], -2)]\nfor actions, target, mean in cases:\n    q,v,adv = backup(actions)\n    assert len(q)==len(adv)==len(target)\n    assert isclose(v,mean,abs_tol=1e-10), v\n    for a,b,d in zip(q,target,adv):\n        assert isclose(a,b,abs_tol=1e-10) and isclose(d,b-mean,abs_tol=1e-10), (q,adv)\nprint('PASS · deterministic, terminal, tool and unused actions')"
+      },
+      {
+        "id": "adapt",
+        "type": "quiz",
+        "title": "04 · Can one fixed string suffice?",
+        "prompt": "A tool reveals a fair random bit, either zero or one with equal probability. Success requires repeating it. Which action chosen before the reveal can achieve certainty? Explain why the others cannot.",
+        "starter": "",
+        "hints": [
+          "Hold the chosen string fixed and change only the reply.",
+          "A plan may prescribe different responses to different observations."
+        ],
+        "options": [
+          "A fixed answer of zero",
+          "An independent random answer",
+          "A plan that copies the revealed bit"
+        ]
+      }
+    ],
+    "glossary": {
+      "LLM": "Large language model, used here to sample the next token given text so far.",
+      "x": "Fixed input prompt.",
+      "sₜ": "State just before decision t, including the prompt and relevant history.",
+      "π": "Pi, the current rule for sampling actions given a state.",
+      "Gₜ": "Total reward still to be collected, including the next payment.",
+      "V": "State value, the expected return before choosing.",
+      "Q": "Action value, the expected return after committing to a choice but before its consequences are known.",
+      "A": "Advantage, the action value minus the state value.",
+      "Bellman backup": "Compute a current value from immediate payments and values one step later.",
+      "Terminal": "The episode has ended and there is no further reward to collect.",
+      "Critic": "An estimator of expected return, here from a prefix.",
+      "Verifier": "A rule scoring a finished answer.",
+      "Contextual bandit": "A problem with one action chosen given a context, then feedback and no further decision.",
+      "Observation": "Information received from the environment, not chosen by the policy."
+    }
+  },
+  {
+    "id": "course-03",
+    "title": "03 · From policy gradients to rejection SFT",
+    "status": "available",
+    "topic": "Learning from successes · 55 min · Causality and supervised fine-tuning",
+    "blocks": [
+      {
+        "id": "causality",
+        "type": "text",
+        "title": "01 · Which terms may disappear?",
+        "prompt": "Both token rules now depend on θ and the first action incurs a fee that depends on which first action is taken. A colleague drops the fee from both token updates. Explain which omission is justified in expectation and why the other can change the objective.",
+        "starter": "Before action two we know: \nConditional mean: \nBefore action one: ",
+        "hints": [
+          "Distinguish a known fee schedule from a realized action-dependent payment.",
+          "Hold a prefix fixed and average the next score over actions."
+        ]
+      },
+      {
+        "id": "batchmean",
+        "type": "math",
+        "title": "02 · A baseline that looks harmless",
+        "prompt": "Use N independent answers at the same x. Write m for their mean reward and j for a second sample index. Let h average the products of each score and its centered reward (its reward minus m). Derive the mean of h by expanding m and separating i = j from i ≠ j. What happens when N = 1?",
+        "starter": "\\begin{aligned}m&=\\frac1N\\sum_{j=1}^N r^{(j)}\\\\h&=\\frac1N\\sum_i(r^{(i)}-m)S^{(i)}\\\\\\mathbb E[h\\mid x]&=DJ_x-\\frac1{N^2}\\sum_i\\sum_j\\mathbb E[r^{(j)}S^{(i)}\\mid x]\\\\&=?\\end{aligned}",
+        "hints": [
+          "i\\ne j\\implies\\mathbb E[r^{(j)}S^{(i)}\\mid x]=\\mathbb E[r^{(j)}\\mid x]\\mathbb E[S^{(i)}\\mid x]",
+          "\\mathbb E[S^{(i)}\\mid x]=0,\\qquad \\mathbb E[r^{(i)}S^{(i)}\\mid x]=DJ_x"
+        ]
+      },
+      {
+        "id": "reducers",
+        "type": "code",
+        "title": "03 · Keep the time sum separate",
+        "prompt": "Each row is (binary reward, list of scalar token scores) for one answer. A nonempty batch may have unequal answer lengths. Return a tuple (raw RL mean, rejection SFT mean or None if no pass, RL mean with a fixed baseline b). Use the same terminal reward and b at each token. Do not divide by length.",
+        "starter": "def compare(rows, b):\n    raise NotImplementedError\n",
+        "hints": [
+          "Start by reducing each list to one sequence score.",
+          "Keep failures in the centered sum and in the full batch count."
+        ],
+        "tests": "from math import isclose\ncases = [\n ([(1,[.4,0]),(1,[-.6,0]),(0,[.4,0]),(0,[-.6,0])],0,(-.05,-.10,-.05)),\n ([(0,[.4,0])],.55,(0,None,-.22)),\n ([(1,[1,2]),(0,[1]),(1,[-1,0,2])],.5,(4/3,2,.5)),\n ([(1,[2]),(1,[1,-1])],1,(1,1,0)),\n ([(0,[1]),(0,[-2])],.4,(0,None,.2))]\nfor rows,b,want in cases:\n    out = compare(rows,b)\n    assert isinstance(out,tuple) and len(out)==3, out\n    for a,z in zip(out,want):\n        if z is None:\n            assert a is None,out\n        else:\n            assert isclose(a,z,abs_tol=1e-10),out\nprint('PASS · raw, filtered and centered gradients')"
+      },
+      {
+        "id": "mixture",
+        "type": "quiz",
+        "title": "04 · When does the direction change?",
+        "prompt": "Two prompts each get ten draws. Nine passes on the first have mean score vector (1, 0). One pass on the second has score (0, 1). The two coordinates now correspond to two model parameters. Which pair gives the directions of pooled SFT and equally weighted per-prompt SFT, in that order? Explain.",
+        "starter": "",
+        "hints": [
+          "Count how many copies of each mean enter the pooled sum.",
+          "Multiplying both coordinates by the same positive number preserves direction."
+        ],
+        "options": [
+          "(1, 1) then (9, 1)",
+          "(9, 1) then (1, 1)",
+          "(9, 1) then (9, 1)"
+        ]
+      }
+    ],
+    "glossary": {
+      "RL": "Reinforcement learning, improving a policy using rewards from sampled behavior.",
+      "SFT": "Supervised fine-tuning, fitting the model to target answers by increasing their log probabilities.",
+      "Rejection SFT": "Fit only sampled answers that pass a fixed test.",
+      "On-policy": "Answers are sampled from the policy whose gradient is evaluated.",
+      "θ": "Theta, the adjustable log odds of choosing L at prompt x.",
+      "πθ": "Pi indexed by theta, the policy giving the distribution of each next action.",
+      "Jₓ": "Probability of success on prompt x under the current policy.",
+      "Score": "Derivative of a sampled log probability, not a verifier grade.",
+      "Gₜ": "Sum of rewards received from decision t onward.",
+      "Baseline": "A comparison value known before the current action, subtracted from the return.",
+      "Detached": "Treated as constant when differentiating this update.",
+      "N": "Total number of sampled answers, including failures.",
+      "K": "Number of accepted answers among those samples.",
+      "REINFORCE": "A sampling method that multiplies log probability derivatives by returns, optionally subtracting a baseline from the returns."
+    }
+  },
+  {
+    "id": "course-04",
+    "title": "04 · Which baseline makes the gradient quietest?",
+    "status": "available",
+    "topic": "Policy gradients · 45 min · Variance and control variates",
+    "blocks": [
+      {
+        "id": "leak",
+        "type": "text",
+        "title": "01 · A suspiciously quiet run",
+        "prompt": "A frozen baseline trained on the same completions reproduces every reward. Explain the observed variance and the missing slope. Specify a data split that would let you trust a new measurement.",
+        "starter": "Observed update: \nDependence: \nControl run: ",
+        "hints": [
+          "Write out the residual for a training row.",
+          "Which data can the baseline see before this draw?"
+        ]
+      },
+      {
+        "id": "optimal",
+        "type": "math",
+        "title": "02 · Derive the reversed weights",
+        "prompt": "Keep the two success probabilities fixed but let 0 < p < 1 vary. Expand D and N by first action, cancel their common factor and find the p where b★ equals J.",
+        "starter": "\\begin{aligned}D&=p(1-p)^2+(1-p)p^2=\\;?\\\\N&=\\;?\\\\b^\\star&=\\;?\\\\b^\\star=J&\\iff p=\\;?\\end{aligned}",
+        "hints": [
+          "Factor out p(1 − p) before dividing.",
+          "Compare the coefficients of the two success probabilities."
+        ]
+      },
+      {
+        "id": "variance",
+        "type": "code",
+        "title": "03 · Audit a proposed baseline",
+        "prompt": "Each row is (probability, scalar score, reward); probabilities sum to one and scores have mean zero. Return (optimal baseline, mean update at b, population variance at b). If every positive-mass score is zero, use None for the optimum. Rows need not be equally likely.",
+        "starter": "paths = [(0.45, .4, 1), (.15, .4, 0), (.10, -.6, 1), (.30, -.6, 0)]\n\ndef audit(rows, b):\n    raise NotImplementedError\n\nprint(audit(paths, .55))",
+        "hints": [
+          "Weight each path by its probability, not its row count.",
+          "Compute the mean before squaring deviations."
+        ],
+        "tests": "from math import isclose\nfor rows,b,want in [(paths,0,(.45,.12,.0936)),(paths,.55,(.45,.12,.0474)),(paths,.45,(.45,.12,.045)),(paths,1,(.45,.12,.1176)), ([(1,0,9),(0,1,1)],2,(None,0,0)), ([(.5,2,3),(.5,-2,-1)],1,(1,4,0))]:\n    opt,mean,var = audit(rows,b)\n    assert (opt is None if want[0] is None else isclose(opt,want[0],abs_tol=1e-10))\n    assert isclose(mean,want[1],abs_tol=1e-10) and isclose(var,want[2],abs_tol=1e-10)\nprint('PASS · baseline audit')"
+      },
+      {
+        "id": "peers",
+        "type": "quiz",
+        "title": "04 · Choose a control",
+        "prompt": "Two independent answers share x. Which subtraction preserves the expected slope for the first answer without rescaling? Explain why freezing all numbers is insufficient.",
+        "starter": "",
+        "hints": [
+          "Which proposed baseline can change if only the first sample changes?"
+        ],
+        "options": [
+          "Their average reward",
+          "Only the second reward",
+          "The success probability after the first answer’s chosen token"
+        ]
+      }
+    ],
+    "glossary": {
+      "x": "The fixed prompt, shared across repeated draws.",
+      "θ": "Theta, the log odds of choosing L.",
+      "p": "Probability of L at the first decision.",
+      "Y": "Final binary reward.",
+      "z": "Score: derivative of the sampled first token’s log probability.",
+      "b": "Baseline: a number subtracted from the return before multiplying by the score.",
+      "E": "Expectation, the probability-weighted average.",
+      "Var": "Variance, the expected squared distance from the mean.",
+      "g": "Derivative of expected reward with respect to θ.",
+      "b★": "Baseline minimising the variance of this one score contribution.",
+      "Control variate": "A random correction of known mean used to change sampling noise without changing the target mean."
+    }
+  },
+  {
+    "id": "course-05",
+    "title": "05 · How far should a critic look?",
+    "status": "available",
+    "topic": "Policy gradients · 45 min · Actor–critic, returns and bootstrapping",
+    "blocks": [
+      {
+        "id": "offset",
+        "type": "text",
+        "title": "01 · Which error survives?",
+        "prompt": "Two critics differ by +0.1 only at x. Hold both continuation predictions fixed. Explain the effect on a single L update and on the expected θ update for any λ.",
+        "starter": "Single sample: \nAfter averaging: ",
+        "hints": [
+          "Track the sign on the current prediction.",
+          "Average the scores, not just the advantages."
+        ]
+      },
+      {
+        "id": "trace",
+        "type": "math",
+        "title": "02 · Unroll three decisions",
+        "prompt": "Extend to three decisions with zero terminal prediction. Expand the weighted mixture, collect each residual and simplify the λ = 1 endpoint.",
+        "starter": "\\begin{aligned}\\widehat A_1&=(1-\\lambda)B_1^{(1)}+\\lambda(1-\\lambda)B_1^{(2)}+\\lambda^2 B_1^{(3)}\\\\&=\\;?\\\\\\widehat A_1|_{\\lambda=1}&=\\;?\\end{aligned}",
+        "hints": [
+          "Which horizons contain the second residual?",
+          "At λ = 1 write every prediction twice where it occurs."
+        ]
+      },
+      {
+        "id": "backward",
+        "type": "code",
+        "title": "03 · Trace a packed batch",
+        "prompt": "Each row is (reward, current prediction, next prediction, terminal flag). A true flag means ignore even a nonzero next prediction and break the trace. The last row may be a cutoff: use its next prediction but no later residual. For 0 ≤ lam ≤ 1 return a list of advantages in chronological order, including for empty input.",
+        "starter": "miss = [(0,.55,.75,False),(0,.75,9,True)]\n\ndef trace(rows, lam):\n    raise NotImplementedError\n\nprint(trace(miss,.5))",
+        "hints": [
+          "Scan from the last row towards the first.",
+          "At termination mask both the bootstrap and the incoming trace, not the current residual."
+        ],
+        "tests": "from math import isclose\nfor rows,lam,want in [(miss,0,[.2,-.75]),(miss,.5,[-.175,-.75]),(miss,1,[-.55,-.75]),(miss+[(1,.2,7,True)],1,[-.55,-.75,.8]), ([(0,.2,.9,False)],1,[.7]), ([(1,0,0,False),(2,0,0,False),(4,0,0,True)],.5,[3,4,4]),([],1,[])]:\n    out=trace(rows,lam)\n    assert isinstance(out,list) and len(out)==len(want)\n    assert all(isclose(a,b,abs_tol=1e-10) for a,b in zip(out,want)), out\nprint('PASS · horizons and boundaries')"
+      },
+      {
+        "id": "cut",
+        "type": "quiz",
+        "title": "04 · A cutoff is not an ending",
+        "prompt": "A chunk ends just after L. The episode continues elsewhere. With the exact critic, what is the last available one-step residual? Explain which prediction is still owed.",
+        "starter": "",
+        "hints": [
+          "The first reward is zero."
+        ],
+        "options": [
+          "−0.55",
+          "0.75",
+          "0.20"
+        ]
+      }
+    ],
+    "glossary": {
+      "Actor": "Policy that chooses the next token.",
+      "Critic": "Predictor of remaining return under a specified policy.",
+      "sₜ": "Prompt and tokens already drawn, before action t.",
+      "Gₜ": "Sum of rewards from decision t through termination.",
+      "V": "Expected return before choosing the current action.",
+      "Q": "Expected return after fixing the current action but before sampling the rest.",
+      "A": "Advantage: action value minus state value.",
+      "MC": "Monte Carlo: use a sampled return through the end.",
+      "TD": "Temporal difference: compare a reward plus a next prediction with the current prediction.",
+      "δ": "Delta, the one-step temporal-difference residual.",
+      "λ": "Lambda, the fraction of remaining weight passed to longer lookaheads.",
+      "GAE": "Generalised advantage estimation, a weighted sum of successive temporal differences.",
+      "Bootstrap": "Use a prediction in place of the unobserved remainder of a return."
+    }
+  },
+  {
+    "id": "course-06",
+    "title": "06 · Can we reward progress without changing the goal?",
+    "status": "available",
+    "topic": "Policy gradients · 45 min · Process supervision, branching and in-context critics",
+    "blocks": [
+      {
+        "id": "screen",
+        "type": "text",
+        "title": "01 · A leaky peer filter",
+        "prompt": "A pipeline excludes the target row, then keeps only peers with its reward. Explain what an observer learns from a nonempty context and propose a test that changes only the target suffix.",
+        "starter": "Information revealed: \nControlled test: \nRepair: ",
+        "hints": [
+          "Keep the candidate peer pool fixed.",
+          "Would the same peers remain visible after flipping + to −?"
+        ]
+      },
+      {
+        "id": "boundary",
+        "type": "math",
+        "title": "02 · Find the uncancelled payment",
+        "prompt": "Set the terminal potential to c on + and d on −. Let J denote original expected reward, J′ expected shaped reward and E expectation over paths at x. Hold all potentials fixed. Expand J′ and identify the condition for a reversed slope.",
+        "starter": "\\begin{aligned}J'&=J-\\Phi(x)+\\mathbb E[\\Phi(s_3)\\mid x]\\\\&=\\;?\\\\\\frac{dJ'}{d\\theta}&=\\;?\\end{aligned}",
+        "hints": [
+          "The probabilities of the two endings are J and 1 − J.",
+          "Collect the coefficient of J before differentiating."
+        ]
+      },
+      {
+        "id": "context",
+        "type": "code",
+        "title": "03 · Build a leakage-safe fixture",
+        "prompt": "rows lists (answer, reward) pairs for x; i is a valid zero-based target index. suffixes is a nonempty list of binary outcomes separately sampled after the target’s first token. root is a frozen root potential. Return (ordered list of all peer pairs except draw i, mean suffix outcome, first shaped payment, second shaped payment). Use the mean as the interior potential and zero at termination. A singleton has no peers. This audits the inputs and accounting, not a trained critic.",
+        "starter": "group = [(\"L-\",0),(\"L+\",1),(\"R-\",0),(\"L+\",1)]\n\ndef inspect_rollout(rows, i, suffixes, root):\n    raise NotImplementedError\n\nprint(inspect_rollout(group,0,[1,1,0,1],.55))",
+        "hints": [
+          "Keep equal answers when their indices differ.",
+          "The final payment uses the target reward, not a peer reward."
+        ],
+        "tests": "from math import isclose\nfor rows,i,ys,root,expected in [(group,0,[1,1,0,1],.55,([group[1],group[2],group[3]],.75,.2,-.75)),(group,1,[0,0],.55,([group[0],group[2],group[3]],0,-.55,1)),([('R+',1)],0,[1],.2,([],1,.8,0)),(group,3,[1,0],.1,([group[0],group[1],group[2]],.5,.4,.5))]:\n    peers,q,a,b=inspect_rollout(rows,i,ys,root)\n    assert peers==expected[0]\n    assert all(isclose(u,v,abs_tol=1e-10) for u,v in zip((q,a,b),expected[1:]))\n    assert isclose(a+b,rows[i][1]-root,abs_tol=1e-10)\nprint('PASS · exclusion and conservation')"
+      },
+      {
+        "id": "branch",
+        "type": "quiz",
+        "title": "04 · Choose the validation target",
+        "prompt": "You want the current policy’s single-draw success probability after R. Which estimate is unbiased for that target without fitting a model? Justify the sampling point and reduction.",
+        "starter": "",
+        "hints": [
+          "Hold the prefix fixed and ask how many successes each statistic counts."
+        ],
+        "options": [
+          "Fraction passing among fresh continuations from R",
+          "Fraction passing among fresh completions from x",
+          "Maximum reward across four fresh continuations from R"
+        ]
+      }
+    ],
+    "glossary": {
+      "Process supervision": "Feedback about intermediate reasoning steps rather than just the outcome.",
+      "PRM": "Process reward model: predicts a judgement about a reasoning step.",
+      "V": "Expected remaining reward under the continuation policy.",
+      "Φ": "Capital phi, a fixed number assigned to each state for shaping.",
+      "Shaping": "Redistributing or augmenting rewards; only certain rules preserve the original objective.",
+      "Branch": "A freshly sampled continuation from a specified prefix.",
+      "K": "Number of independent continuations sampled at a prefix.",
+      "ICVL": "In-Context Value Learning: a critic predicts prefix values using other scored completions as context.",
+      "C₋ᵢ": "Collection of peer completions and scores, excluding target draw i.",
+      "Leakage": "When a prediction has access to information about the very action or outcome it should predict without seeing."
+    }
+  },
+  {
+    "id": "course-07",
+    "title": "07 · What can old samples tell us?",
+    "status": "available",
+    "topic": "Importance sampling · Trajectories, prefixes and effective sample size",
+    "blocks": [
+      {
+        "id": "support",
+        "type": "text",
+        "title": "01 · A log without R",
+        "prompt": "Two batches of 50 contain no R. One sampler flips a fair coin. The other masks R. Which sampling design admits unbiased IS for arbitrary terminal rewards? Explain what the observed ESS can and cannot tell you.",
+        "starter": "Random omission: \nMasking: \nEvidence I need: ",
+        "hints": [
+          "Distinguish a missing row from a zero probability.",
+          "Change only the unseen payoff. Would the log distribution change?"
+        ]
+      },
+      {
+        "id": "prefix",
+        "type": "math",
+        "title": "02 · Erase only the suffix",
+        "prompt": "Use an auxiliary reward r₁ equal to one for L and zero for R. Show the conditional sum that removes ρ₂, then find the expected terminal estimate if you incorrectly erase ρ₁ instead. Keep x fixed.",
+        "starter": "\\begin{aligned}\\mathbb E_b[Wr_1\\mid x,a_1]&=\\rho_1 r_1\\sum_a\\;?\\\\ \\mathbb E_b[\\rho_2r_2\\mid x]&=\\;?\\end{aligned}",
+        "hints": [
+          "\\sum_a b(a\\mid x,a_1)\\rho_2(a)=\\sum_a\\pi(a\\mid x,a_1)",
+          "\\mathbb E_b[\\rho_2r_2\\mid x]=\\sum_{a_1}b(a_1\\mid x)\\pi(+\\mid x,a_1)"
+        ]
+      },
+      {
+        "id": "replay",
+        "type": "code",
+        "title": "03 · Audit a replay batch",
+        "prompt": "Each row contains two nonnegative ratios followed by two rewards. Return ordinary trajectory IS, per-decision IS and full-weight ESS as a tuple. Use None for undefined ESS. Assume nonempty input. A zero second ratio does not invalidate an earlier reward.",
+        "starter": "toy = [(1.2,1.5,0,1),(1.2,.5,0,0),(.8,.5,0,1),(.8,1.5,0,0)]\ndef replay(rows):\n    # Each row: (rho1, rho2, r1, r2)\n    raise NotImplementedError\n",
+        "hints": [
+          "Track a full weight per row separately from its return.",
+          "Average the two reward totals by row count, not weight sum."
+        ],
+        "tests": "from math import isclose\nfor rows,want in [(toy,(.55,.55,16/5.2)), ([(2,.25,1,3)],(2,3.5,1)), ([(2,0,1,0)],(0,2,None)), ([(1,1,0,1),(1,1,0,0)],(.5,.5,2))]:\n    got=replay(rows)\n    assert len(got)==3 and all(a is None if b is None else isclose(a,b,abs_tol=1e-10) for a,b in zip(got,want)),got\nprint('PASS · full paths, prefixes and weight concentration')"
+      },
+      {
+        "id": "decision",
+        "type": "quiz",
+        "title": "04 · Choose a correction",
+        "prompt": "A new policy changes only how often it selects L. Old logs cover all paths. Which weight gives an unbiased estimate of the new terminal success rate without modeling rewards? Explain why.",
+        "starter": "",
+        "hints": [
+          "What happens to the conditional second-token ratio?",
+          "Which prefix distribution reaches the verifier?"
+        ],
+        "options": [
+          "The second ratio alone",
+          "The first ratio alone, since the second is one",
+          "No weight because the verifier is unchanged"
+        ]
+      }
+    ],
+    "glossary": {
+      "behavior policy": "The actual random rule that generated the log, including any token filtering.",
+      "target policy": "The rule whose expected return we want.",
+      "support": "The set of outcomes a distribution can generate with positive probability.",
+      "importance sampling": "Estimating a target average by changing the weights of draws from another distribution.",
+      "trajectory": "One complete path from prompt to termination.",
+      "per-decision weighting": "Correct each reward with the probability ratio through its own time.",
+      "ESS": "Effective sample size. Here a measure of how concentrated the observed weights are.",
+      "self-normalization": "Divide weighted totals by the sum of weights instead of the sample count.",
+      "score": "Derivative of a log probability with respect to a model parameter."
+    }
+  },
+  {
+    "id": "course-08",
+    "title": "08 · Why clip a policy update?",
+    "status": "available",
+    "topic": "Proximal policy optimization · Trust regions, actor–critic and entropy",
+    "blocks": [
+      {
+        "id": "gap",
+        "type": "text",
+        "title": "01 · Find the missing mass",
+        "prompt": "A colleague calls the one-token ratio an exact change of policy. Explain what it corrects, then use the two simultaneous probability changes from the lecture to locate the error.",
+        "starter": "Exact at fixed prefix: \nMissing contribution: ",
+        "hints": [
+          "Trace the probability of arriving at L.",
+          "Which conditional gain gets multiplied by a different visit frequency?"
+        ]
+      },
+      {
+        "id": "step",
+        "type": "math",
+        "title": "02 · Recover the trust-region step",
+        "prompt": "For positive definite H, nonzero g and positive budget δ, derive the positive multiplier λ and h. Show the substitution into the active budget and the predicted gain.",
+        "starter": "\\begin{aligned}g-\\lambda Hh&=0\\\\ \\tfrac12 h^\\top Hh&=\\delta\\\\ \\lambda&=?\\\\h&=?\\\\g^\\top h&=?\\end{aligned}",
+        "hints": [
+          "h=H^{-1}g/\\lambda",
+          "2\\delta\\lambda^2=g^\\top H^{-1}g"
+        ]
+      },
+      {
+        "id": "clip",
+        "type": "code",
+        "title": "03 · Differentiate the sampled objective",
+        "prompt": "For one positive ratio and frozen advantage return (clipped objective, derivative with respect to candidate log probability) before averaging. Use the ordinary derivative at equality. Assume 0 < eps < 1.",
+        "starter": "cases = [(1.4,2),(.6,-2),(1,-2)]\ndef term(ratio, advantage, eps=.2):\n    raise NotImplementedError\n",
+        "hints": [
+          "Check the sign before choosing which edge matters.",
+          "A flat term keeps its objective value but loses its derivative."
+        ],
+        "tests": "from math import isclose\nfor r,a,e,w in [(1.4,2,.2,(2.4,0)),(.6,-2,.2,(-1.6,0)),(.6,2,.2,(1.2,1.2)),(1.4,-2,.2,(-2.8,-2.8)),(1,-2,.2,(-2,-2)),(1.2,2,.2,(2.4,2.4)),(.8,-2,.2,(-1.6,-1.6)),(1.15,1,.1,(1.1,0)),(.9,0,.2,(0,0))]:\n    v,d=term(r,a,e)\n    assert isclose(v,w[0]) and isclose(d,w[1]),(r,a,v,d)\nprint('PASS · both signs, boundaries and custom margin')"
+      },
+      {
+        "id": "drift",
+        "type": "quiz",
+        "title": "04 · Stop or keep reusing?",
+        "prompt": "Most favorable terms are flat, mean old-to-new KL has exceeded your budget and the sampled objective is stable. Which response respects the budget? Defend your choice.",
+        "starter": "",
+        "hints": [
+          "Can another token move a shared parameter?",
+          "A stable objective and a stable distribution are different observations."
+        ],
+        "options": [
+          "Continue because clipping enforces the budget",
+          "Raise the entropy bonus until KL returns to zero",
+          "Stop reuse, evaluate a smaller step from the old checkpoint and check fresh returns"
+        ]
+      }
+    ],
+    "glossary": {
+      "actor": "The policy that selects tokens.",
+      "critic": "A predictor of future return from a prefix before the next action.",
+      "advantage": "Expected gain from forcing an action rather than sampling it under the old policy.",
+      "surrogate": "An objective used in place of the true expected return.",
+      "TRPO": "Trust Region Policy Optimization. It limits policy movement using a divergence budget.",
+      "PPO": "Proximal Policy Optimization. The clipped variant limits favorable changes in sampled objective terms.",
+      "KL divergence": "Kullback–Leibler divergence, the average log probability ratio under the first distribution.",
+      "entropy": "Expected negative log probability under the same distribution.",
+      "detached": "Held fixed when differentiating an objective.",
+      "GAE": "Generalized advantage estimation, a weighted sum of prediction errors at successive steps."
+    }
+  },
+  {
+    "id": "course-09",
+    "title": "09 · Can other answers replace the critic?",
+    "status": "available",
+    "topic": "Group relative policy optimization · Bias, length and process supervision",
+    "blocks": [
+      {
+        "id": "contrast",
+        "type": "text",
+        "title": "01 · Read a tied group",
+        "prompt": "All four answers succeed, but a step evaluator flags an early mistake in one answer. Compare the outcome and process signals. Could the policy move with zero outcome advantages?",
+        "starter": "Outcome signal: \nProcess signal: \nOther gradients: ",
+        "hints": [
+          "Distinguish terminal ties from pooled step ties.",
+          "Locate the reference term relative to group normalization."
+        ]
+      },
+      {
+        "id": "baseline",
+        "type": "math",
+        "title": "02 · Exclude the self term",
+        "prompt": "Assume independent old answers given x, G greater than one, and no length or spread division. Expand the baseline times score into self and cross terms. Show why the leave-one-out estimator recovers g and evaluate both expectations at G = 4 for our root logit.",
+        "starter": "\\begin{aligned}\\mathbb E[\\mu S_i]&=\\;?\\\\ \\mathbb E[(R_i-\\mu)S_i]&=\\;?\\\\ \\mathbb E[(R_i-\\mu_{-i})S_i]&=\\;?\\end{aligned}",
+        "hints": [
+          "\\mathbb E[R_j S_i]=\\mathbb E[R_j]\\mathbb E[S_i]\\quad(j\\ne i)",
+          "(G-1)\\mu_{-i}=G\\mu-R_i"
+        ]
+      },
+      {
+        "id": "endpoints",
+        "type": "code",
+        "title": "03 · Build both advantage maps",
+        "prompt": "Each answer is a nonempty list of token slots. None means no score; a number is a step-end score, including zero. Pool all numeric scores across this prompt, standardize with population spread, then return one list of suffix sums per answer, including the current position. Return zeros for ties or no scores. Terminal-only inputs should implement outcome supervision. Do not divide by answer length.",
+        "starter": "outcome = [[None,1],[None,0]]\nprocess = [[0,1],[1,0]]\ndef advantages(rows):\n    raise NotImplementedError\n",
+        "hints": [
+          "Do not put missing slots into the mean. Zero is a real observation.",
+          "Traverse each answer backward with a fresh running total."
+        ],
+        "tests": "from math import isclose, sqrt\nfor rows,want in [(outcome,[[1,1],[-1,-1]]),(process,[[0,1],[0,-1]]),([[None,1],[1]],[[0,0],[0]]),([[None]],[[0]]),([[0,None,2],[1]],[[0,sqrt(1.5),sqrt(1.5)],[0]]),([[1],[0],[0],[0]],[[sqrt(3)]]+[[-1/sqrt(3)]]*3)]:\n    got=advantages(rows)\n    assert len(got)==len(want)\n    for row,target in zip(got,want):\n        assert len(row)==len(target) and all(isclose(a,b,abs_tol=1e-10) for a,b in zip(row,target)),got\nprint('PASS · outcome, process, ties, missing scores and unequal lengths')"
+      },
+      {
+        "id": "length",
+        "type": "quiz",
+        "title": "04 · Isolate a length effect",
+        "prompt": "For one fixed batch you want equal coefficients per active token when ratios and advantages match, and a denominator independent of sampled lengths across batches of fixed group size. Which reduction meets both requirements? Explain.",
+        "starter": "",
+        "hints": [
+          "Compare two tokens from different-length answers.",
+          "Does the denominator change if one answer gains a token?"
+        ],
+        "options": [
+          "Sum valid terms and divide by a fixed positive budget",
+          "Mean within each answer, then mean across answers",
+          "Mean across all valid tokens using their observed count"
+        ]
+      }
+    ],
+    "glossary": {
+      "PPO": "Proximal Policy Optimization. Here we use its clipped token surrogate.",
+      "GRPO": "Group Relative Policy Optimization. It uses comparisons among answers to the same prompt instead of a learned critic.",
+      "group": "Independent answers drawn for one fixed prompt from one frozen policy.",
+      "outcome supervision": "One score for the entire answer.",
+      "process supervision": "Scores attached to the ends of reasoning steps.",
+      "leave-one-out baseline": "Mean reward of the other answers, excluding the answer being scored.",
+      "reduction": "How token contributions are combined into one scalar objective.",
+      "reference policy": "A frozen distribution used as an anchor, not necessarily the sampler.",
+      "KL divergence": "Kullback–Leibler divergence, expected log probability ratio under the first distribution.",
+      "population standard deviation": "Square root of the mean squared deviation, dividing by the full count."
+    }
+  },
+  {
+    "id": "course-10",
+    "title": "10 · Ten updates on the same tokens",
+    "status": "available",
+    "topic": "Policy gradients · 60 min · Baselines, clipping and reductions",
+    "blocks": [
+      {
+        "id": "audit",
+        "type": "text",
+        "title": "01 · Separate the knobs",
+        "prompt": "A teammate swaps GRPO for DAPO and sees longer successes. Design a comparison that isolates just the upper gate. Which records must be identical and which metric could refute the explanation?",
+        "starter": "Hold fixed: \nChange: \nRefutation: ",
+        "hints": [
+          "Freeze selected groups, masks, advantage scale and reduction.",
+          "Look at positive token ratios between the two upper bounds."
+        ]
+      },
+      {
+        "id": "chain",
+        "type": "math",
+        "title": "02 · Differentiate a shared gate",
+        "prompt": "Use R+ with learner p = 0.75. Its first ratio is 0.625 and its second is one. With standardized A = +1 and four answers, derive both GSPO coefficients c₁ and c₂ and the contribution g to θ. Contrast token PPO using that same A.",
+        "starter": "\\begin{aligned}w&=\\sqrt{0.625\\cdot1}\\\\ \\frac{\\partial w}{\\partial\\ell_1}&=?\\\\ c_1=c_2&=?\\\\g&=?\\end{aligned}",
+        "hints": [
+          "\\log w=(\\log u_1+\\log u_2)/2",
+          "A>0\\implies f=A\\min(w,1.2)",
+          "s_1=-0.75,\\qquad s_2=0"
+        ]
+      },
+      {
+        "id": "gate",
+        "type": "code",
+        "title": "03 · Compute three ascent coefficients",
+        "prompt": "Return unreduced derivatives in order: token PPO, CISPO, GSPO. Use one answer, a nonempty tuple of positive ratios, common advantage A, bounds [0.8, 1.2] and zero-based token index j. Include the sequence length derivative only for GSPO. Treat boundaries as live; allow rounding error of 1e−12 at a boundary.",
+        "starter": "from math import exp, log\nratios = (1.25, 1.0)\ndef coefficients(ratios, A, j):\n    raise NotImplementedError\n",
+        "hints": [
+          "Use a helper for the sign-dependent gate.",
+          "Average logs before exponentiating. Only the sequence term divides by length."
+        ],
+        "tests": "from math import isclose, sqrt\nfor xs,a,j,want in [((1.25,1),1,0,(0,1.2,sqrt(1.25)/2)), ((.625,1),-1,1,(-1,-1,0)), ((.625,),2,0,(1.25,1.6,1.25)), ((1.5,),-2,0,(-3,-2.4,-3)), ((.7,),-1,0,(0,-.8,0)), ((1.2,),1,0,(1.2,1.2,1.2)), ((.8,),-1,0,(-.8,-.8,-.8)), ((1,1,1),1,2,(1,1,1/3)), ((1.6,1),1,1,(1,1,0)), ((.5,2),0,1,(0,0,0))]:\n    got=coefficients(xs,a,j)\n    assert len(got)==3 and all(isclose(v,w,abs_tol=1e-10) for v,w in zip(got,want)), (xs,a,j,got)\nprint('PASS · gate signs, boundaries and sequence coupling')"
+      },
+      {
+        "id": "sign",
+        "type": "quiz",
+        "title": "04 · Which term goes silent?",
+        "prompt": "At L− the first ratio is 1.25 and the group advantage is −1. Before reduction, what are the PPO and CISPO derivatives respectively? Explain the direction.",
+        "starter": "",
+        "hints": [
+          "A negative advantage reverses the order in a minimum.",
+          "PPO keeps a corrective decrease; CISPO bounds its magnitude."
+        ],
+        "options": [
+          "0 and −1.2",
+          "−1.25 and −1.2",
+          "−1.2 and 0"
+        ]
+      }
+    ],
+    "glossary": {
+      "policy": "Conditional distribution of the next token given the prompt and previous tokens.",
+      "score": "Derivative of a sampled log probability with respect to the model parameters.",
+      "logit": "Natural logarithm of the odds of L rather than R.",
+      "return": "Sum of rewards from the current decision through termination, without discount here.",
+      "advantage": "Estimate of how much better a sampled action did than its baseline.",
+      "critic": "Model predicting expected future return from a prefix.",
+      "detach": "Keep a value in the forward calculation but block its derivative.",
+      "reduction": "Rule for combining token contributions into a scalar objective.",
+      "REINFORCE": "Sampled return times the gradient of log probability.",
+      "REINFORCE++": "Critic-free variant using batch standardization and a clipped surrogate.",
+      "RLOO": "REINFORCE with the other completions’ mean as baseline.",
+      "PPO": "Proximal Policy Optimization; the clipped version limits further movement in a favored direction.",
+      "GRPO": "Group Relative Policy Optimization; uses within-prompt relative rewards.",
+      "Dr GRPO": "Variant removing group scale normalization and response-dependent length division.",
+      "DAPO": "Decoupled Clip and Dynamic Sampling Policy Optimization.",
+      "CISPO": "Clipped Importance Sampling-weight Policy Optimization; clips a detached weight.",
+      "GSPO": "Group Sequence Policy Optimization; clips a length-normalized sequence ratio.",
+      "REINFORCE-K": "REINFORCE variant with an explicit penalty on squared log ratios."
+    }
+  },
+  {
+    "id": "course-11",
+    "title": "11 · Which policy wrote this token?",
+    "status": "available",
+    "topic": "Asynchronous reinforcement learning · 50 min · Sampling, trust and lag",
+    "blocks": [
+      {
+        "id": "trace",
+        "type": "text",
+        "title": "01 · Reconstruct a paused answer",
+        "prompt": "The resumed worker stores a final version and recomputes both behavior log probabilities under it. The learner has not changed since resumption. Identify the corrupted probability and propose a replay check that separates version drift from decoding mismatch.",
+        "starter": "Corrupted record: \nControlled replay: \nWhat I would quarantine: ",
+        "hints": [
+          "Freeze the prefix and vary only the decoder.",
+          "Compare emission-time records by token rather than by final version."
+        ]
+      },
+      {
+        "id": "change",
+        "type": "math",
+        "title": "02 · Recover both success paths",
+        "prompt": "For R+ the actual first probability is 0.6 and the learner’s is 0.4; both use 0.25 for + after R. Write W for each full path and g for the expected reward-weighted θ score. Show the value g₁ obtained by correcting only the first action.",
+        "starter": "\\begin{aligned}W(L+)&=?\\\\W(R+)&=?\\\\g&=0.24W(L+)(0.4)+0.15W(R+)(-0.6)\\\\g_1&=?\\end{aligned}",
+        "hints": [
+          "W(y)=w_1w_2",
+          "w_2(R+)=1,\\quad w_2(L+)=0.75/0.6"
+        ]
+      },
+      {
+        "id": "replay",
+        "type": "code",
+        "title": "03 · Replay the logged versions",
+        "prompt": "Each row is (behavior, proximal, learner, advantage) for the chosen token. Return (sum of log learner/behavior ratios, list of unreduced local ascent coefficients). Use bounds [0.8, 1.2], live on ties within 1e−12. Reject probabilities outside (0, 1] with ValueError. An empty prefix has log ratio zero and no coefficients.",
+        "starter": "from math import log\ntrace = [(.4, .55, .6, 1), (.6, .7, .75, 1)]\ndef replay(rows):\n    raise NotImplementedError\n",
+        "hints": [
+          "Accumulate log probabilities by subtraction to avoid multiplying tiny numbers.",
+          "Check the gate against the snapshot, then weight a live derivative against behavior."
+        ],
+        "tests": "from math import log, isclose\nfor rows,total,cs in [([],1,[]), ([(.4,.55,.6,1),(.6,.7,.75,1)],1.875,[1.5,1.25]), ([(.6,.4,.6,2)],1,[0]), ([(.4,.6,.4,-1)],1,[0]), ([(.4,.6,.4,2)],1,[2]), ([(.5,.5,.75,-2)],1.5,[-3]), ([(.4,.5,.6,1),(.5,.5,.4,-1)],1.2,[1.5,-.8])]:\n    value,got=replay(rows)\n    assert isclose(value,log(total),abs_tol=1e-10) and len(got)==len(cs)\n    assert all(isclose(v,w,abs_tol=1e-10) for v,w in zip(got,cs)), (rows,got)\nfor bad in [(0,.2,.3,1),(.5,0,.2,1),(.3,.4,1.1,1)]:\n    try: replay([bad])\n    except ValueError: pass\n    else: raise AssertionError(bad)\nprint('PASS · history weights, proximal gates and invalid probabilities')"
+      },
+      {
+        "id": "queue",
+        "type": "quiz",
+        "title": "04 · Choose an admission policy",
+        "prompt": "Every R answer takes longer than the deadline. Which change restores the possibility of estimating its contribution without a model of missing outcomes? Explain why the alternatives fail.",
+        "starter": "",
+        "hints": [
+          "A valid denominator is useful only for observed paths.",
+          "Positive admission probability matters even before variance does."
+        ],
+        "options": [
+          "Tighten the proximal clip.",
+          "Randomly grant a known positive fraction of late answers enough time to finish and account for admission.",
+          "Recompute the discarded answers’ first-token probabilities."
+        ]
+      }
+    ],
+    "glossary": {
+      "rollout": "A generated trajectory, including its prompts, actions and sampling records.",
+      "behavior policy": "Distribution that actually sampled the recorded token, including decoding transformations.",
+      "proximal policy": "Recent frozen snapshot defining the center of the clipping interval.",
+      "learner": "Current policy whose parameters receive gradients.",
+      "reference policy": "Separate comparison model used to measure or penalize long-run drift.",
+      "partial rollout": "Unfinished answer saved for later resumption, possibly under changed weights.",
+      "staleness": "Distance between sampling and learning, measured by version lag or distribution shift.",
+      "importance ratio": "Target probability divided by sampling probability for the same event.",
+      "support": "Outcomes assigned positive probability by a distribution.",
+      "prefix": "Prompt and all generated tokens before the next decision.",
+      "PPO": "Proximal Policy Optimization; here a sign-dependent clipped surrogate.",
+      "selection bias": "Change in the training distribution caused by which trajectories are admitted."
+    }
+  },
+  {
+    "id": "course-12",
+    "title": "12 · What did the policy forget?",
+    "status": "available",
+    "topic": "Distribution shift · 55 min · Divergence, entropy and on-policy supervision",
+    "blocks": [
+      {
+        "id": "diagnosis",
+        "type": "text",
+        "title": "01 · Interpret three moving numbers",
+        "prompt": "Reward rose, first-token entropy fell and reverse divergence to the reference fell. A reviewer calls this forgetting. Give a counterexample from the toy, name the missing evaluation and specify a rollback rule.",
+        "starter": "Counterexample: \nMatched evaluation: \nRollback if: ",
+        "hints": [
+          "Use a reference more concentrated on L than the learner.",
+          "Measure an old task directly under fixed decoding, not just distribution shift."
+        ]
+      },
+      {
+        "id": "meter",
+        "type": "math",
+        "title": "02 · Differentiate the meter",
+        "prompt": "At fixed h let u = Q/P, z = log u and s = (log P)′. Q is frozen. Derive the explicit derivative of k₂, then the full derivative of the k₃ expectation. Show how the two agree in expectation even though k₂ and k₃ have different means.",
+        "starter": "\\begin{aligned}k_2^{\\prime}&=?\\\\(\\mathbb E_P k_3)^{\\prime}&=\\mathbb E_P[\\;?\\;]\\\\&=\\mathbb E_P[\\;?\\;]\\end{aligned}",
+        "hints": [
+          "u^{\\prime}=-us,\\quad z^{\\prime}=-s",
+          "k_3s+(1-u)s=(u-1-z+1-u)s",
+          "\\mathbb E_P[s]=0"
+        ]
+      },
+      {
+        "id": "enumerate",
+        "type": "code",
+        "title": "03 · Audit a divergence monitor",
+        "prompt": "Enumerate L and R, not random samples. Inputs p and q are learner and reference L probabilities strictly between zero and one; otherwise raise ValueError. Return five numbers: learner means of k₁, k₂, k₃, the full reverse derivative with respect to the learner logit, and the mean frozen-action derivative of k₃. The reference stays fixed.",
+        "starter": "from math import log\npair = (.6, .9)\ndef audit(p, q):\n    raise NotImplementedError\n",
+        "hints": [
+          "Make two rows with learner mass, reference mass and learner score.",
+          "Multiply each statistic by learner mass. Keep the explicit derivative separate from the derivative of the sampling law."
+        ],
+        "tests": "from math import log, isclose\nfor p,q in [(.6,.9),(.9,.6),(.5,.5),(.1,.8),(.75,.2),(.01,.99)]:\n    def divergence(t):\n        return t*log(t/q)+(1-t)*log((1-t)/(1-q))\n    h=1e-6\n    grad=p*(1-p)*(divergence(p+h)-divergence(p-h))/(2*h)\n    second=(p*log(p/q)**2+(1-p)*log((1-p)/(1-q))**2)/2\n    expected=(divergence(p),second,divergence(p),grad,p-q)\n    got=audit(p,q)\n    assert len(got)==5 and all(isclose(v,w,abs_tol=1e-8) for v,w in zip(got,expected)), (p,q,got)\nfor pair in [(0,.2),(.3,1),(-.1,.8),(.3,0),(1,.5)]:\n    try: audit(*pair)\n    except ValueError: pass\n    else: raise AssertionError(pair)\nprint('PASS · both directions, local approximation and derivative checks')"
+      },
+      {
+        "id": "retention",
+        "type": "quiz",
+        "title": "04 · Choose the defensible claim",
+        "prompt": "A fresh batch has at least one success. Filtered SFT and plain binary REINFORCE use the same sum of token scores per answer. What follows before any optimizer step?",
+        "starter": "",
+        "hints": [
+          "Compare the two denominators.",
+          "An identity on one batch implies neither equal future data nor retention."
+        ],
+        "options": [
+          "They must preserve the same prior skills.",
+          "Their gradients always have equal magnitude.",
+          "Multiplying the accepted mean by the pass fraction gives the REINFORCE mean."
+        ]
+      }
+    ],
+    "glossary": {
+      "KL": "Kullback–Leibler divergence, expected log probability ratio under the first distribution.",
+      "forward KL": "Here, reference-weighted divergence from reference to learner.",
+      "reverse KL": "Here, learner-weighted divergence from learner to reference.",
+      "nat": "Unit of information obtained with natural logarithms.",
+      "support": "Outcomes assigned positive probability.",
+      "k1": "Negative log of reference probability divided by learner probability on a learner sample.",
+      "k2": "Half the squared log ratio, a local approximation.",
+      "k3": "Ratio minus one minus log ratio, with ratio equal to reference over learner.",
+      "score": "Derivative of log probability with respect to a model parameter.",
+      "entropy": "Mean negative log probability under the distribution itself.",
+      "entropy collapse": "Loss of diversity as probability concentrates on very few choices.",
+      "on-policy": "Generated by the policy being updated, before any subsequent filtering.",
+      "SFT": "Supervised fine-tuning, increasing the likelihood of fixed target examples.",
+      "RL": "Reinforcement learning, changing a policy using rewards on sampled actions.",
+      "RL’s Razor": "Proposed tendency of on-policy optimization to favor solutions close to the initial policy.",
+      "retention": "Preserved performance on previously acquired tasks after adapting to a new one."
+    }
+  },
+  {
+    "id": "course-13",
+    "title": "13 · Which policy sampled this token? Async PPO and GRPO in five codebases",
+    "status": "available",
+    "topic": "Asynchronous training · 60 min · Queues, policy versions and gradient correction",
+    "blocks": [
+      {
+        "id": "provenance",
+        "type": "text",
+        "title": "01 · Audit a ratio of one",
+        "prompt": "A version-8 answer reaches a version-10 learner. Trace the old score in the linked TRL ordinary branch and in verl’s non-bypass cycle. In which case can an initial ratio of one coexist with a twofold anchor-to-sampler mismatch? Name the tensor pair you would log to prove it.",
+        "starter": "TRL denominator: \nverl denominator: \nEvidence: ",
+        "hints": [
+          "Read the TrainingSequence field comment, then the snapshot restore path.",
+          "Distinguish log pθ − log q from log q − log b at exactly the same token."
+        ]
+      },
+      {
+        "id": "derive",
+        "type": "math",
+        "title": "02 · Move one factor through the clip",
+        "prompt": "Keep the worked batch denominator N = 3 and the first pass token’s b, q and pθ. Write g for its ascent coefficient with a separate cap, and d for the coefficient if clipping directly against behaviour with no extra weight. Compute both at A = +1 and again at A = −1. Use ε = 0.2 and C = 1.5. Treat other rows as fixed.",
+        "starter": "\\begin{aligned}r&=0.44/0.40,\\quad w=0.40/0.20\\\\ \\partial_\\ell r&=?\\\\ g&=\\tfrac{\\min(C,w)}{N}\\partial_\\ell f(r,A)=?\\\\ d&=\\tfrac1N\\partial_\\ell f(rw,A)=?\\\\ (g,d)_{A=+1}&=?\\\\(g,d)_{A=-1}&=?\\end{aligned}",
+        "hints": [
+          "Only the live numerator changes. Do not differentiate a detached weight.",
+          "For a negative advantage, multiplying by the larger ratio gives the smaller objective."
+        ]
+      },
+      {
+        "id": "audit",
+        "type": "code",
+        "title": "03 · Implement a queue-to-gradient audit",
+        "prompt": "Each row is (version age, mask, log b, log q, log pθ, A). Drop rows older than max_age and ignore mask-zero rows before touching scores. Inputs for retained rows are finite natural logs with moderate differences. Use the chapter’s capped token weight, symmetric PPO clip and mean over all retained tokens, including zero advantages. Do not recompute groups. Return (J, list of g in original order), with zeros for excluded rows. If none survive, return zero and the aligned zero list. At a clip boundary use the active derivative. This is a teaching estimator, not any library’s full trainer.",
+        "starter": "from math import log, exp\n\ndef token(b, q, p, advantage, age=0):\n    return (age, 1, log(b), log(q), log(p), advantage)\n\npad = (0, 0, None, None, None, None)\nbatch = [token(.2,.4,.44,1,2), token(.3,.3,.45,1),\n         token(.4,.4,.52,-1), pad]\n\ndef audit(rows, max_age=2, cap=1.5, eps=.2):\n    # Return (mean objective, list of ascent coefficients).\n    raise NotImplementedError\n",
+        "hints": [
+          "Count the denominator independently of how many derivatives survive clipping.",
+          "Compare raw and clipped objectives after multiplying by advantage. Only a strictly better raw objective is blocked by the minimum."
+        ],
+        "tests": "from math import isclose\n\ndef check(rows, objective, coefficients, **settings):\n    value, got = audit(rows, **settings)\n    assert isclose(value, objective, abs_tol=1e-9), (value, objective)\n    assert len(got) == len(rows)\n    for i, (actual, expected) in enumerate(zip(got, coefficients)):\n        assert isclose(actual, expected, abs_tol=1e-9), (i, actual, expected)\n\ncheck(batch, 31/60, [.55,0,-1.3/3,0])\ncheck([pad, (3,1,None,None,None,None)], 0, [0,0])\ncheck([], 0, [])\ncheck([token(.4,.2,.2,2,2),token(.4,.2,.2,2,3)], 1, [1,0])\ncheck([token(.5,.5,.3,-1),token(.5,.5,.3,1)], -.1, [0,.3])\ncheck([token(.1,.4,.4,1),token(.2,.2,.2,0)], 1, [1,0], cap=2)\ncheck([token(.4,.4,.46,1)], 1.1, [0], eps=.1)\ncheck(batch, -.05, [0,0,-.65,0], max_age=1)\nprint('PASS · eight queue and gradient checks')"
+      },
+      {
+        "id": "diagnostic",
+        "type": "quiz",
+        "title": "04 · Which switch changes the gradient?",
+        "prompt": "In slime’s vanilla hook, mismatch metrics are on and use_tis is off. Hold the batch, anchor and reducer fixed. A nonzero token loss has training-to-rollout ratio 2, upper bound 1.5 and lower bound 0. What happens when only use_tis turns on? Explain the line responsible.",
+        "starter": "",
+        "hints": [
+          "Separate a diagnostic tensor from a multiplication on the loss path.",
+          "Read the conditional immediately before the vanilla hook returns."
+        ],
+        "options": [
+          "Its contribution doubles.",
+          "Its contribution is multiplied by 1.5.",
+          "It is discarded.",
+          "Nothing changes because the metrics already ran."
+        ]
+      },
+      {
+        "id": "ship",
+        "type": "text",
+        "title": "05 · Should the queue grow?",
+        "prompt": "A larger queue raises generated tokens per second but fewer long solutions reach the learner. Design a matched comparison against the smaller queue. Separate admission, discard and loss weighting. Specify the denominator for useful throughput, a held-out evaluation budget and a rollback rule. What evidence would make you change the scheduler rather than the estimator?",
+        "starter": "Control: \nMeasurements by length: \nShip if: \nRoll back if: ",
+        "hints": [
+          "Record submitted, completed, admitted and trained counts by prompt family, including excluded rows.",
+          "Even perfect ratios on retained rows cannot recover a family that never arrives."
+        ]
+      }
+    ],
+    "glossary": {
+      "PPO": "Proximal Policy Optimization. Here it limits the incentive to move an action probability too far in the rewarded direction.",
+      "GRPO": "Group Relative Policy Optimization. Sibling answers supply a baseline instead of a learned critic.",
+      "rollout": "A generated trajectory and the metadata needed to train on it.",
+      "behaviour policy": "The distribution that actually sampled the token, including sampling restrictions.",
+      "proximal anchor": "The fixed denominator in a clipped update; it need not be the sampler.",
+      "reference policy": "A comparison model used to penalise drift, distinct from the clip anchor.",
+      "KL": "Kullback–Leibler divergence, an average log probability ratio under the first distribution.",
+      "advantage": "A signed measure of how good an action or answer was relative to a baseline.",
+      "staleness": "The gap between a learner version and the version that generated data.",
+      "backpressure": "Slowing new work because the consumer cannot keep up.",
+      "detach": "Keep a numerical value but stop gradients through its computation.",
+      "TIS": "Truncated importance sampling. Bound probability ratios to limit extreme contributions at the cost of bias.",
+      "mask": "An array marking which positions participate in a calculation.",
+      "reduction": "The rule for combining token contributions into one scalar.",
+      "support": "The set of outcomes a distribution can sample with positive probability.",
+      "score vector": "The parameter gradient of the log probability of the sampled action.",
+      "TRL": "Transformer Reinforcement Learning, the library containing the asynchronous group trainer."
+    }
+  },
+  {
+    "id": "course-14",
+    "title": "14 · Build a miniature RL trainer",
+    "status": "available",
+    "topic": "V · Production systems",
+    "glossary": {
+      "Policy lag": "Difference between learner and behaviour versions. Not a distance between distributions.",
+      "Flat fraction": "Fraction of tokens with nonzero weight whose clipped surrogate has zero slope.",
+      "Logit": "For a binary choice with probability p, the natural log of p divided by 1 − p."
+    },
+    "blocks": [
+      {
+        "id": "experiment",
+        "type": "code",
+        "title": "Run the reference trainer",
+        "prompt": "Run first. Then change lag, seed and correct one at a time. Make a separate copy of the experiment by starting a fresh attempt if you want to retain both runs.",
+        "starter": "from math import exp, log, sqrt\nfrom random import Random\nfrom collections import deque\n\ndef exact(p):\n    return p[0]*p[1] + (1-p[0])*p[2]\n\ndef push(p, old, bit, advantage, alg):\n    # p and old are probabilities of bit=1, not of the realised bit.\n    ratio = p/old if bit else (1-p)/(1-old)\n    if alg != 'reinforce':\n        if advantage > 0 and ratio > 1.2: return 0.\n        if advantage < 0 and ratio < 0.8: return 0.\n    return ratio*advantage*(bit-p)\n\ndef train(alg, lag=0, steps=80, seed=7, group=16, correct=True):\n    rng = Random(seed)\n    logits = [log(p/(1-p)) for p in [.6,.75,.25]]\n    critic = [0.,0.,0.]\n    queue = deque()\n    skipped = used = 0\n    for version in range(steps+lag):\n        p = [1/(1+exp(-v)) for v in logits]\n        batch = []\n        for _ in range(group):\n            left = int(rng.random() < p[0])\n            node = 1 if left else 2\n            plus = int(rng.random() < p[node])\n            batch.append((left,node,plus))\n        queue.append((version,p,batch))\n        if len(queue) <= lag: continue\n        stamp, mu, batch = queue.popleft()\n        assert version-stamp == lag\n        mean = sum(row[2] for row in batch)/group\n        sd = sqrt(mean*(1-mean))\n        actor, values = [0.]*3, [0.]*3\n        for left,node,reward in batch:\n            for i,bit in [(0,left),(node,reward)]:\n                a = reward\n                if alg == 'ppo': a -= critic[i]\n                if alg == 'grpo': a = (reward-mean)/sd if sd else 0.\n                g = push(p[i],mu[i] if correct else p[i],bit,a,alg)\n                if a:\n                    used += 1\n                    skipped += int(g == 0)\n                actor[i] += g/group\n                values[i] += (reward-critic[i])/group\n        for i in range(3):\n            logits[i] += .8*actor[i]\n            if alg == 'ppo': critic[i] += .4*values[i]\n    return exact([1/(1+exp(-v)) for v in logits]), skipped/max(1,used)\n\nfor name in ['reinforce','ppo','grpo']:\n    for delay in [0,4,16]:\n        score, flat = train(name, lag=delay)\n        print(name, delay, 'pass',round(score,4),'flat',round(flat,4))",
+        "tests": "from math import isclose\nfor args, expected in [((.6,.6,1,1,'ppo'),.4),((.6,.6,0,1,'ppo'),-.6),((.75,.6,1,1,'ppo'),0),((.75,.6,1,-1,'ppo'),-.3125),((.4,.6,1,-1,'grpo'),0),((.4,.6,1,1,'grpo'),.4),((.75,.6,1,1,'reinforce'),.3125)]:\n    assert isclose(push(*args),expected,abs_tol=1e-10),args\nassert abs(exact([.6,.75,.25])-.55)<1e-9\nassert abs(train('reinforce',lag=0,steps=0)[0]-.55)<1e-9\nfor alg in ('reinforce','ppo','grpo'):\n    assert train(alg,lag=2)[0]>.65,alg\nprint('12 checks passed')",
+        "hints": [
+          "The returned pair is exact pass probability and flat fraction.",
+          "Try print(train(\"ppo\", lag=16, correct=False))."
+        ]
+      },
+      {
+        "id": "derive",
+        "type": "math",
+        "title": "Diagnose stale continuations",
+        "prompt": "Keep the learner at its original probabilities. Let the sampler choose + with probabilities 0.5 after either prefix. Derive the expected first-logit REINFORCE update with only the first ratio, then with both. Compare with 0.12.",
+        "starter": "\\mathbb E_{y\\sim\\mu}[\\rho_1 R z_1]=",
+        "hints": [
+          "Condition on L or R first. Which distribution still generates the second bit?",
+          "With one ratio the difference of the two conditional success rates is zero."
+        ]
+      },
+      {
+        "id": "build",
+        "type": "code",
+        "title": "Rebuild the trainer",
+        "prompt": "Implement exact, push and train with the same signatures as the worked lab. First return the exact pass rate. Then implement the gradient for a single observed bit, including both clipping signs. Finish with the queue, three critic values and the update loop. Tests are sanity checks, not a proof of unbiasedness.",
+        "starter": "def exact(p):\n    raise NotImplementedError\n\ndef push(p, old, bit, advantage, alg):\n    raise NotImplementedError\n\ndef train(alg, lag=0, steps=80, seed=7, group=16, correct=True):\n    # Return (exact pass probability, flat fraction).\n    raise NotImplementedError",
+        "tests": "from math import isclose\nfor args, expected in [((.6,.6,1,1,'ppo'),.4),((.6,.6,0,1,'ppo'),-.6),((.75,.6,1,1,'ppo'),0),((.75,.6,1,-1,'ppo'),-.3125),((.4,.6,1,-1,'grpo'),0),((.4,.6,1,1,'grpo'),.4),((.75,.6,1,1,'reinforce'),.3125)]:\n    assert isclose(push(*args),expected,abs_tol=1e-10),args\nassert abs(exact([.6,.75,.25])-.55)<1e-9\nassert abs(train('reinforce',lag=0,steps=0)[0]-.55)<1e-9\nfor alg in ('reinforce','ppo','grpo'):\n    assert train(alg,lag=2)[0]>.65,alg\nprint('12 checks passed')",
+        "hints": [
+          "The first logit gets a contribution on every path. Each other logit is updated only when visited.",
+          "Separate the signed clipping decision from multiplying by the ratio.",
+          "Store a fresh probability list per batch rather than a mutable reference to the current weights."
+        ]
+      },
+      {
+        "id": "review",
+        "type": "quiz",
+        "title": "A release decision",
+        "prompt": "Removing correction improves final reward at lag 16. Which observation specifically tests whether the estimated raw gradient is biased?",
+        "starter": "",
+        "options": [
+          "More updates per second",
+          "Exact enumeration at fixed sampler and learner",
+          "Fewer flat tokens"
+        ],
+        "hints": [
+          "Hold the parameters still. You know the true derivative."
+        ]
+      }
+    ]
   }
 ]
