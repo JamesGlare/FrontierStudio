@@ -22,7 +22,7 @@ class Course(unittest.TestCase):
         self.server.app.config['TUTOR_HASH'] = sha256(self.token.encode()).hexdigest()
         self.chapters = [l for l in json.loads(Path('seed.json').read_text()) if l['id'].startswith('course-')]
         with sqlite3.connect(self.server.db) as db:
-            db.executemany('INSERT INTO lessons(id,body) VALUES(?,?)', [(l['id'],json.dumps(l)) for l in self.chapters])
+            db.executemany('INSERT INTO lessons(id,body) VALUES(?,?)', [(l['id'],json.dumps(dict(l, title='Earlier title') if l['id'] in ('course-15','course-16') else l)) for l in self.chapters])
         self.page.reload()
         self.login()
 

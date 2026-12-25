@@ -98,6 +98,9 @@ def issue_token(email, scopes):
 def create_app(database=None, seed_path=None, secure=None):
     app = Flask(__name__, static_folder=None)
     lectures = json.loads((ROOT / "lectures.json").read_text(encoding="utf-8"))
+    # Existing seed rows are immutable. Resolve course titles from the published edition.
+    titles = {item["id"]: item["title"] for item in json.loads(
+        (ROOT / "seed.json").read_text(encoding="utf-8")) if item["id"].startswith("course-")}
     target = database or os.environ.get("FRONTIER_DATABASE_URL")
     pg = str(target).startswith(("postgres://", "postgresql://"))
     if pg:
@@ -278,6 +281,8 @@ def create_app(database=None, seed_path=None, secure=None):
         for lesson in lessons:
             if lesson["id"] in lectures:
                 lesson["lecture"] = lectures[lesson["id"]]
+                if lesson["id"] in titles:
+                    lesson["title"] = titles[lesson["id"]]
         attempts, completed = [], []
         for row in db().execute("SELECT * FROM attempts WHERE uid=? ORDER BY rowid", (g.uid,)):
             if row["id"].startswith(LECTURE_PREFIX):
@@ -293,7 +298,7 @@ def create_app(database=None, seed_path=None, secure=None):
         row = one("SELECT body FROM lessons WHERE id=? AND (uid IS NULL OR uid=?)", lid, g.uid)
         if not row:
             abort(404)
-        return f"{LECTURE_PREFIX}{g.uid}:{lid}", json.loads(row["body"])["title"]
+        return f"{LECTURE_PREFIX}{g.uid}:{lid}", titles.get(lid) or json.loads(row["body"])["title"]
 
     @app.post("/api/progress")
     def progress():
@@ -520,7 +525,7 @@ def create_app(database=None, seed_path=None, secure=None):
                 value = json.loads(row['data']).get(bid, {})
                 block = blocks[bid]
                 snap = dict(question=question, answer=value.get('answer',block['starter']),
-                            lesson=json.loads(row['body'])['title'], lesson_id=row['lesson_id'],
+                            lesson=titles.get(row['lesson_id']) or json.loads(row['body'])['title'], lesson_id=row['lesson_id'],
                             block={k:block[k] for k in ('title','prompt','type')})
                 if share:
                     snap['output'] = value.get('output','')

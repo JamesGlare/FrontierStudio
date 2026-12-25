@@ -1662,7 +1662,7 @@
   },
   {
     "id": "course-15",
-    "title": "15 · What must a model know to say “I don’t know”?",
+    "title": "15 · Rathi & Radford — Limiting what models learn during pretraining",
     "topic": "VI · Open-weight safety",
     "status": "available",
     "glossary": {
@@ -1727,7 +1727,7 @@
   },
   {
     "id": "course-16",
-    "title": "16 · Why should a safeguard survive fine-tuning?",
+    "title": "16 · Tamirisa et al. — Training safeguards to survive fine-tuning (TAR)",
     "topic": "VI · Open-weight safety",
     "status": "available",
     "glossary": {
