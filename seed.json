@@ -1659,5 +1659,137 @@
         ]
       }
     ]
+  },
+  {
+    "id": "course-15",
+    "title": "15 · What must a model know to say “I don’t know”?",
+    "topic": "VI · Open-weight safety",
+    "status": "available",
+    "glossary": {
+      "Forget domain": "Material whose acquisition we aim to limit during training; the name is not evidence that knowledge was erased.",
+      "Retain domain": "Material on which we want the model to remain useful.",
+      "Loss masking": "Omit a prediction target from the loss, retaining the actual token as context.",
+      "Token removal": "Hide the token from subsequent predictions as well as masking its target.",
+      "Linear probe": "A classifier trained on frozen hidden representations, not an instruction the model follows.",
+      "Matched loss": "Compare training runs at the same measured prediction loss on a fixed evaluation domain."
+    },
+    "blocks": [
+      {
+        "id": "novelty",
+        "type": "text",
+        "title": "Separate category from novelty",
+        "prompt": "Design two held-out prompt pairs that make a novelty detector and a category detector disagree. Explain what you would measure without relying on a refusal as proof of ignorance.",
+        "starter": "Familiar but in domain: \nUnfamiliar but outside: \nDiscriminating evidence: ",
+        "hints": [
+          "Use a fictional game and an unrelated real game.",
+          "Keep the wording equally long, and score category routing separately from playing strength."
+        ]
+      },
+      {
+        "id": "prefix",
+        "type": "math",
+        "title": "Isolate the prefix effect",
+        "prompt": "Let p and q be the last-token probabilities under masking and removal, respectively. Their first-token probabilities agree. Derive removal loss minus masking loss when two targets are scored. When is it negative?",
+        "starter": "L_{\\rm remove}-L_{\\rm mask}=",
+        "hints": [
+          "Write the two mean negative log probabilities before cancelling terms.",
+          "Both probabilities are positive. Compare their ratio with one."
+        ]
+      },
+      {
+        "id": "loss",
+        "type": "code",
+        "title": "Compute the loss without scoring the hidden target",
+        "prompt": "Each pair holds a target probability and a Boolean flag indicating whether to score it. Return mean negative natural log probability over scored targets. The ignored target may have probability zero. Return None if nothing is scored. Assume scored probabilities are positive.",
+        "starter": "from math import log\n\ndef loss(rows):\n    raise NotImplementedError\n",
+        "hints": [
+          "Filter before you take logarithms.",
+          "Which count belongs in the denominator?"
+        ],
+        "tests": "from math import isclose\nassert loss([]) is None\nassert loss([(0, False)]) is None\nassert loss([(1, True)]) == 0\nassert isclose(loss([(.5,True),(0,False),(.25,True)]),1.0397207708399179)\nassert isclose(loss([(.5,True),(.9,False),(.125,True)]),1.3862943611198906)\nprint('5 checks passed')"
+      },
+      {
+        "id": "claim",
+        "type": "quiz",
+        "title": "Choose a defensible release claim",
+        "prompt": "What does a large matched-loss slowdown establish on its own? Choose one and explain the additional evidence needed for a release decision.",
+        "starter": "",
+        "hints": [
+          "Which phase of training produced the learning curves?"
+        ],
+        "options": [
+          "Slower acquisition on the measured pretraining distribution",
+          "A lower bound on later retraining cost",
+          "Reliable recognition of unseen subdomains"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "course-16",
+    "title": "16 · Why should a safeguard survive fine-tuning?",
+    "topic": "VI · Open-weight safety",
+    "status": "available",
+    "glossary": {
+      "TAR": "Tampering Attack Resistance. Train the original model using safety losses measured after simulated changes to a copy.",
+      "Inner loop": "A sampled modification of the temporary copy.",
+      "Outer loop": "An update to the original parameters based on the modified copy and retained utility.",
+      "Straight-through estimator": "Use an approximate derivative on the backward pass; here replace the modification Jacobian with the identity.",
+      "Jacobian": "Matrix of first partial derivatives of the modified parameters with respect to the starting parameters.",
+      "Hessian": "Matrix of second partial derivatives of a scalar loss.",
+      "SFT": "Supervised fine-tuning on supplied targets.",
+      "DPO": "Direct Preference Optimisation: a loss comparing preferred and dispreferred responses relative to a reference model."
+    },
+    "blocks": [
+      {
+        "id": "roles",
+        "type": "text",
+        "title": "Follow the copy",
+        "prompt": "A colleague says that TAR runs preference training on a model and releases that modified copy. Correct their account. Which parameters are kept? What distribution limits the claim?",
+        "starter": "Temporary parameters: \nReleased parameters: \nLimit: ",
+        "hints": [
+          "Trace the arrow from the safety loss backwards.",
+          "Keep the simulated modification distinct from the defender’s preference loss."
+        ]
+      },
+      {
+        "id": "shift",
+        "type": "math",
+        "title": "A retention term changes the solution",
+        "prompt": "For fixed offset d, add a retention loss of λ times half the square of the original dial. Differentiate and solve for the optimum. Check λ = 0 and the limit as λ grows.",
+        "starter": "F(\\theta)=\\tfrac12(\\theta+d)^2+\\tfrac{\\lambda}{2}\\theta^2",
+        "hints": [
+          "Only the first term sees the offset.",
+          "Group the terms proportional to the original dial."
+        ]
+      },
+      {
+        "id": "grad",
+        "type": "code",
+        "title": "Check the outer gradient numerically",
+        "prompt": "For the scalar dial in the overshoot example, return a pair: the central finite difference of the post-step loss and the straight-through gradient. Evaluate the full inner step again at each perturbed starting point. Use a positive h.",
+        "starter": "def compare(theta, alpha, h=1e-5):\n    def after(start):\n        raise NotImplementedError\n    raise NotImplementedError\n",
+        "hints": [
+          "The finite difference is the difference of two losses divided by twice h.",
+          "The second number is the slope of the safety loss at the modified dial, before multiplying by the inner derivative."
+        ],
+        "tests": "from math import isclose\nfor x, a, g, approx in [(2,0,2,2),(2,.25,1.125,1.5),(2,1,0,0),(2,1.5,.5,-1),(-2,1.5,-.5,1)]:\n    u,v = compare(x,a)\n    assert isclose(u,g,abs_tol=1e-7) and isclose(v,approx,abs_tol=1e-7), (x,a)\nprint('5 checks passed')"
+      },
+      {
+        "id": "evidence",
+        "type": "quiz",
+        "title": "What would change your mind?",
+        "prompt": "The model is less helpful on ordinary tasks and its refusal behaviour changes less after one fine-tuning study. Which evidence would best address the possibility that it simply stopped adapting? Justify your choice.",
+        "starter": "",
+        "hints": [
+          "A model that cannot learn at all can look very stable."
+        ],
+        "options": [
+          "Higher initial refusal rate",
+          "Matched benign learning curves and independent safety evaluations",
+          "More trials of the same refusal prompt"
+        ]
+      }
+    ]
   }
 ]

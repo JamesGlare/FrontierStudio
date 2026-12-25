@@ -86,7 +86,7 @@ class Course(unittest.TestCase):
 
     def test_curriculum(self):
         g = self.page
-        self.assertEqual(sorted(l['id'] for l in self.chapters),[f'course-{i:02}' for i in range(1,15)])
+        self.assertEqual(sorted(l['id'] for l in self.chapters),[f'course-{i:02}' for i in range(1,17)])
         for chapter in self.chapters:
             with self.subTest(chapter=chapter['id']):
                 g.locator('[data-lesson="'+chapter['id']+'"]').click()

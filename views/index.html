@@ -103,8 +103,8 @@ function reading(b){
   }
   return section;
 }
-const parts=['I · Foundations','II · Credit assignment and variance','III · Policy optimisation','IV · Asynchronous RL and stability','V · Production systems'];
-const partOf=l=>parts[[3,6,10,12,14].findIndex(x=>Number(l.id.slice(-2))<=x)];
+const parts=['I · Foundations','II · Credit assignment and variance','III · Policy optimisation','IV · Asynchronous RL and stability','V · Production systems','VI · Open-weight safety'];
+const partOf=l=>parts[[3,6,10,12,14,16].findIndex(x=>Number(l.id.slice(-2))<=x)];
 const isCourse=l=>/^course-\d\d$/.test(l?.id);
 const course=()=>lessons.filter(isCourse).sort((a,b)=>a.id.localeCompare(b.id));
 function openLesson(l,section){
