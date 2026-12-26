@@ -585,7 +585,7 @@
   },
   {
     "id": "rl-06-v1",
-    "title": "06 · From REINFORCE to GRPO and CISPO",
+    "title": "06 · PPO",
     "topic": "IV · Policy optimisation · A worked lecture",
     "status": "available",
     "blocks": [

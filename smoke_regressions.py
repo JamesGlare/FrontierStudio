@@ -120,9 +120,12 @@ class Browser(unittest.TestCase):
         self.assertEqual(len(chapters), 6)
         with sqlite3.connect(self.server.db) as db:
             db.executemany("INSERT INTO lessons(id, body) VALUES (?, ?)",
-                           [(l["id"], json.dumps(l)) for l in chapters])
+                           [(l["id"], json.dumps(dict(l, title="Old title") if l["id"] == "rl-06-v1" else l)) for l in chapters])
         self.login()
         for chapter in chapters:
+            if chapter['id'] == 'rl-06-v1':
+                expect(self.page.locator('[data-lesson="rl-06-v1"]')).to_have_text('06 · PPO', timeout=2000)
+                self.assertEqual(chapter['title'], '06 · PPO')
             self.page.get_by_role("button", name=chapter["title"]).click()
             editor = self.page.locator("#editor")
             expect(editor.locator(":scope > .essay .formula").first).to_be_visible()

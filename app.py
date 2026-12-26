@@ -100,7 +100,7 @@ def create_app(database=None, seed_path=None, secure=None):
     lectures = json.loads((ROOT / "lectures.json").read_text(encoding="utf-8"))
     # Existing seed rows are immutable. Resolve course titles from the published edition.
     titles = {item["id"]: item["title"] for item in json.loads(
-        (ROOT / "seed.json").read_text(encoding="utf-8")) if item["id"].startswith("course-")}
+        (ROOT / "seed.json").read_text(encoding="utf-8")) if item["id"].startswith("course-") or item["id"] == "rl-06-v1"}
     target = database or os.environ.get("FRONTIER_DATABASE_URL")
     pg = str(target).startswith(("postgres://", "postgresql://"))
     if pg:
