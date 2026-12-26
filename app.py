@@ -105,6 +105,7 @@ def create_app(database=None, seed_path=None, secure=None):
     glossaries = {item["id"]: item["glossary"] for item in published if "glossary" in item}
     published_blocks = {(item["id"], block["id"]): block
                         for item in published for block in item["blocks"]}
+    app.extensions["published_blocks"] = published_blocks
     target = database or os.environ.get("FRONTIER_DATABASE_URL")
     pg = str(target).startswith(("postgres://", "postgresql://"))
     if pg:
@@ -290,6 +291,7 @@ def create_app(database=None, seed_path=None, secure=None):
                     if lesson["id"] in glossaries:
                         lesson["glossary"] = glossaries[lesson["id"]]
                     for block in lesson["blocks"]:
+                        refresh_prompt(lesson["id"], block)
                         current = published_blocks.get((lesson["id"], block["id"]))
                         if not current or current["type"] != block["type"]:
                             continue
@@ -727,6 +729,16 @@ def revision():
     return rev
 
 
+def refresh_prompt(lid, block):
+    # Only replace the exact exercise wording that depended on the retired lecture.
+    key = (lid, block["id"])
+    if (key == ("course-04", "optimal") and block["type"] == "math"
+            and block["prompt"] == "Keep the two success probabilities fixed but let 0 < p < 1 vary. Expand D and N by first action, cancel their common factor and find the p where b★ equals J."):
+        current = current_app.extensions["published_blocks"].get(key)
+        if current:
+            block["prompt"] = current["prompt"]
+
+
 def owned(aid, rev=None):
     if aid.startswith(LECTURE_PREFIX):
         abort(404)
@@ -739,7 +751,10 @@ def owned(aid, rev=None):
         abort(404)
     if rev is not None and row["revision"] != rev:
         abort(409, "Attempt revision has changed")
-    return row, {b["id"]: b for b in json.loads(row["body"])["blocks"]}
+    blocks = json.loads(row["body"])["blocks"]
+    for block in blocks:
+        refresh_prompt(row["lesson_id"], block)
+    return row, {b["id"]: b for b in blocks}
 
 
 def attempt(row):

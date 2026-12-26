@@ -22,6 +22,8 @@ class Course(unittest.TestCase):
         self.server.app.config['TUTOR_HASH'] = sha256(self.token.encode()).hexdigest()
         self.chapters = [l for l in json.loads(Path('seed.json').read_text()) if l['id'].startswith('course-')]
         for chapter in self.chapters:
+            if chapter['id'] == 'course-04':
+                chapter['blocks'][1]['prompt'] = "Keep the two success probabilities fixed but let 0 < p < 1 vary. Expand D and N by first action, cancel their common factor and find the p where b★ equals J."
             if 'Rₜ' in chapter.get('glossary', {}):
                 chapter['glossary']['Gₜ'] = chapter['glossary'].pop('Rₜ')
         with sqlite3.connect(self.server.db) as db:
@@ -97,6 +99,21 @@ class Course(unittest.TestCase):
         for term in (r'\prod_{t=1}^{T(y)}', r'\sum_{t=1}^{T(y)}', r'R_t', r'\frac{1}{T_i}'):
             self.assertIn(term, math)
         self.assertLess(math.index(r'\prod_{t=1}^{T(y)}'), math.index(r'\frac{1}{T_i}'))
+
+    def test_general_baselines(self):
+        g = self.page
+        g.locator('[data-lesson="course-04"]').click()
+        essay = g.locator('#editor > .essay')
+        text = ' '.join(essay.all_text_contents())
+        self.assertIn('variable-length', text)
+        self.assertNotIn('two-token', text)
+        self.assertNotIn('0.75', text)
+        math = ' '.join(essay.locator('.katex annotation').all_text_contents())
+        for term in (r'\|z_t\|', r'\widehat g_0', r'\operatorname{Cov}', r'G-1'):
+            self.assertIn(term, math)
+        self.assertIn('RLOO', text)
+        g.get_by_text('Start attempt',exact=True).click()
+        expect(g.locator('article').nth(1)).to_contain_text('distinct constants q₁ and q₂')
 
     def test_tracker(self):
         g = self.page

@@ -885,7 +885,7 @@
         "id": "optimal",
         "type": "math",
         "title": "02 · Derive the reversed weights",
-        "prompt": "Keep the two success probabilities fixed but let 0 < p < 1 vary. Expand D and N by first action, cancel their common factor and find the p where b★ equals J.",
+        "prompt": "At a fixed prefix, a binary policy has log odds θ and first-action probabilities p and 1 − p, with 0 < p < 1. Its scores are 1 − p and −p. Let the conditional success probabilities be distinct constants q₁ and q₂. For the binary success reward, J is the mean return at this prefix. Expand D and N by action, cancel their common factor and find the p where the token optimum b★ equals J.",
         "starter": "\\begin{aligned}D&=p(1-p)^2+(1-p)p^2=\\;?\\\\N&=\\;?\\\\b^\\star&=\\;?\\\\b^\\star=J&\\iff p=\\;?\\end{aligned}",
         "hints": [
           "Factor out p(1 − p) before dividing.",
@@ -921,17 +921,19 @@
       }
     ],
     "glossary": {
-      "x": "The fixed prompt, shared across repeated draws.",
-      "θ": "Theta, the log odds of choosing L.",
-      "p": "Probability of L at the first decision.",
-      "Y": "Final binary reward.",
-      "z": "Score: derivative of the sampled first token’s log probability.",
-      "b": "Baseline: a number subtracted from the return before multiplying by the score.",
-      "E": "Expectation, the probability-weighted average.",
-      "Var": "Variance, the expected squared distance from the mean.",
-      "g": "Derivative of expected reward with respect to θ.",
-      "b★": "Baseline minimising the variance of this one score contribution.",
-      "Control variate": "A random correction of known mean used to change sampling noise without changing the target mean."
+      "x": "Fixed prompt.",
+      "θ": "Vector of trainable policy parameters.",
+      "Rₜ": "Undiscounted return from position t onward.",
+      "zₜ": "Vector gradient of the log probability of token t given its prefix.",
+      "bₜ": "A scalar baseline known before action t.",
+      "w": "Squared Euclidean norm of the token score.",
+      "D": "Conditional mean of w at the chosen prefix.",
+      "N": "Conditional mean of w times the return in the token optimum derivation.",
+      "Eₛ": "Expectation conditional on reaching prefix s, averaging over the next action and continuation.",
+      "g": "Gradient of expected return given the prompt.",
+      "b★": "Variance-minimising baseline. The token and full-answer criteria may disagree.",
+      "Control variate": "Correction with known mean, used to change variance without shifting the target mean.",
+      "RLOO": "REINFORCE Leave-One-Out. Use the other answers to estimate the prompt baseline."
     }
   },
   {
