@@ -847,16 +847,21 @@
       "SFT": "Supervised fine-tuning, fitting the model to target answers by increasing their log probabilities.",
       "Rejection SFT": "Fit only sampled answers that pass a fixed test.",
       "On-policy": "Answers are sampled from the policy whose gradient is evaluated.",
-      "θ": "Theta, the adjustable log odds of choosing L at prompt x.",
+      "θ": "Theta, the vector of trainable policy parameters.",
       "πθ": "Pi indexed by theta, the policy giving the distribution of each next action.",
-      "Jₓ": "Probability of success on prompt x under the current policy.",
+      "Jₓ": "Expected full return given prompt x.",
       "Score": "Derivative of a sampled log probability, not a verifier grade.",
       "Rₜ": "Sum of rewards received from decision t onward.",
       "Baseline": "A comparison value known before the current action, subtracted from the return.",
       "Detached": "Treated as constant when differentiating this update.",
       "N": "Total number of sampled answers, including failures.",
       "K": "Number of accepted answers among those samples.",
-      "REINFORCE": "A sampling method that multiplies log probability derivatives by returns, optionally subtracting a baseline from the returns."
+      "REINFORCE": "A sampling method that multiplies log probability derivatives by returns, optionally subtracting a baseline from the returns.",
+      "T(y)": "Realised number of sampled tokens in completion y.",
+      "H": "Fixed cap on generation length.",
+      "zₜ": "Gradient of the log probability of token t given its prefix.",
+      "Rᵢ,ₜ": "Return from position t of answer i.",
+      "Sθ(y)": "Sequence score, the sum of token scores for completion y."
     }
   },
   {

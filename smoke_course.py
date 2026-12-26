@@ -86,6 +86,18 @@ class Course(unittest.TestCase):
             self.assertNotIn('Gₜ', prose)
             self.assertNotIn('G_t', prose)
 
+    def test_general_reinforce(self):
+        g = self.page
+        g.locator('[data-lesson="course-03"]').click()
+        essay = g.locator('#editor > .essay')
+        text = ' '.join(essay.all_text_contents())
+        self.assertIn('variable-length', text)
+        self.assertNotIn('two-token', text)
+        math = ' '.join(essay.locator('.katex annotation').all_text_contents())
+        for term in (r'\prod_{t=1}^{T(y)}', r'\sum_{t=1}^{T(y)}', r'R_t', r'\frac{1}{T_i}'):
+            self.assertIn(term, math)
+        self.assertLess(math.index(r'\prod_{t=1}^{T(y)}'), math.index(r'\frac{1}{T_i}'))
+
     def test_tracker(self):
         g = self.page
         g.locator('[data-lesson="course-14"]').click()
