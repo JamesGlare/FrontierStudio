@@ -98,9 +98,12 @@ def issue_token(email, scopes):
 def create_app(database=None, seed_path=None, secure=None):
     app = Flask(__name__, static_folder=None)
     lectures = json.loads((ROOT / "lectures.json").read_text(encoding="utf-8"))
-    # Existing seed rows are immutable. Resolve course titles from the published edition.
-    titles = {item["id"]: item["title"] for item in json.loads(
-        (ROOT / "seed.json").read_text(encoding="utf-8")) if item["id"].startswith("course-") or item["id"] == "rl-06-v1"}
+    # Existing seed rows are immutable. Resolve published headings by stable IDs.
+    published = [item for item in json.loads((ROOT / "seed.json").read_text(encoding="utf-8"))
+                 if item["id"] in lectures]
+    titles = {item["id"]: item["title"] for item in published}
+    reading_titles = {(item["id"], block["id"]): block["title"]
+                      for item in published for block in item["blocks"] if block["type"] == "reading"}
     target = database or os.environ.get("FRONTIER_DATABASE_URL")
     pg = str(target).startswith(("postgres://", "postgresql://"))
     if pg:
@@ -283,6 +286,10 @@ def create_app(database=None, seed_path=None, secure=None):
                 lesson["lecture"] = lectures[lesson["id"]]
                 if lesson["id"] in titles:
                     lesson["title"] = titles[lesson["id"]]
+                    for block in lesson["blocks"]:
+                        key = (lesson["id"], block["id"])
+                        if block["type"] == "reading" and key in reading_titles:
+                            block["title"] = reading_titles[key]
         attempts, completed = [], []
         for row in db().execute("SELECT * FROM attempts WHERE uid=? ORDER BY rowid", (g.uid,)):
             if row["id"].startswith(LECTURE_PREFIX):

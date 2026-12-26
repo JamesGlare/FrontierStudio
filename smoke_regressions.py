@@ -118,9 +118,15 @@ class Browser(unittest.TestCase):
         lessons = json.loads(Path(__file__).with_name("seed.json").read_text())
         chapters = [lesson for lesson in lessons if lesson["id"].startswith("rl-")]
         self.assertEqual(len(chapters), 6)
+        stored = json.loads(json.dumps(chapters))
+        for lesson in stored:
+            lesson["title"] = "Old title"
+            for block in lesson["blocks"]:
+                if block["type"] == "reading":
+                    block["title"] = "Old reading"
         with sqlite3.connect(self.server.db) as db:
             db.executemany("INSERT INTO lessons(id, body) VALUES (?, ?)",
-                           [(l["id"], json.dumps(dict(l, title="Old title") if l["id"] == "rl-06-v1" else l)) for l in chapters])
+                           [(l["id"], json.dumps(l)) for l in stored])
         self.login()
         for chapter in chapters:
             if chapter['id'] == 'rl-06-v1':
@@ -147,8 +153,8 @@ class Browser(unittest.TestCase):
                 self.assertEqual(editor.locator('.essay .formula').count(), editor.locator('.essay .katex').count())
                 self.assertEqual(editor.locator('.katex-error').count(), 0)
             if chapter['id'] == 'rl-03-v1':
-                self.assertIn('From a token weight to a gradient', titles)
-                self.assertIn('When the group says nothing', titles)
+                self.assertTrue(titles[0].startswith('GRPO ·'))
+                self.assertTrue(any(t.startswith('RLOO, GRPO and Dr GRPO') for t in titles))
             editor.get_by_text("Skip to practice", exact=True).click()
             expect(editor.get_by_role("heading", name="Practice")).to_be_focused()
             editor.get_by_text("Start attempt", exact=True).click()

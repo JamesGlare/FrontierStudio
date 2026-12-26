@@ -57,6 +57,19 @@ class Course(unittest.TestCase):
         g.reload()
         expect(g.locator('#answer-0')).to_have_value('6ND')
 
+    def test_method_headings(self):
+        g = self.page
+        g.locator('#find').fill('Dr GRPO')
+        g.locator('#editor .contents').filter(has_text='09 · GRPO').click(timeout=3000)
+        headings = g.locator('#editor > .essay h3').all_text_contents()
+        for term in ('GRPO', 'RLOO', 'Dr GRPO'):
+            self.assertTrue(any(term in h for h in headings))
+        self.assertIn('Dr GRPO', headings[4])
+        first = g.locator('#editor > .essay').first
+        expect(first).to_contain_text('behaviour policy')
+        expect(first).to_contain_text('group mean reward')
+        expect(first.locator('.katex annotation').filter(has_text='pi_{\\mathrm{old}}').first).to_be_attached()
+
     def test_tracker(self):
         g = self.page
         g.locator('[data-lesson="course-14"]').click()

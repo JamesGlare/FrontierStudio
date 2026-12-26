@@ -1,7 +1,7 @@
 [
   {
     "id": "rl-foundations-v1",
-    "title": "RL Foundations · Is binary RL just SFT?",
+    "title": "REINFORCE vs rejection SFT · is binary RL just imitation?",
     "status": "available",
     "topic": "LLM post-training · 45 min · Policy gradients / entropy collapse",
     "blocks": [
@@ -315,7 +315,7 @@
   },
   {
     "id": "rl-02-v1",
-    "title": "02 · The anatomy of an advantage",
+    "title": "02 · Advantages and policy gradient baselines",
     "status": "available",
     "topic": "I · Foundations",
     "blocks": [
@@ -337,7 +337,7 @@
       {
         "id": "b1",
         "type": "reading",
-        "title": "Jannes’s question · Where did time go?",
+        "title": "Policy gradient baselines · where did the time sum go?",
         "prompt": "“Your derivation of why a baseline can be added in expectation over actions is not quite the same?”\nImagine freezing a rollout just before the model writes a minus sign. Keep the entire prefix and resample only the next token. That little experiment lives inside the experiment of generating a whole answer.\nFix the prompt. As in 01, sample a complete answer including EOS. Use a finite horizon, zero contributions after termination, a differentiable policy with fixed support and no discount. The score is a vector; the return is a scalar.\n= z_t=\\nabla_\\theta\\log\\pi_\\theta(a_t\\mid s_t),\\qquad G_t=\\sum_{k=t}^{T-1}r_k\n= \\nabla J=\\mathbb E_{\\tau\\sim\\pi_\\theta}\\!\\left[\\sum_{t<T}z_tG_t\\right]\nTime is summed. Trajectories are averaged. To test a subtraction, isolate the term it removes. Linearity gives one expectation per time step. The tower property splits each into reaching a prefix and choosing a token there.\n= \\begin{aligned}\\mathbb E_\\tau\\sum_t z_t b(s_t)&=\\sum_t\\mathbb E_{s_t\\sim d_t^\\pi}\\!\\left[b(s_t)\\mathbb E[z_t\\mid s_t]\\right]\\\\ \\mathbb E[z_t\\mid s_t=s]&=\\sum_a\\pi_\\theta(a\\mid s)\\nabla_\\theta\\log\\pi_\\theta(a\\mid s)\\\\ &=\\nabla_\\theta\\sum_a\\pi_\\theta(a\\mid s)=0.\\end{aligned}\nThe future has integrated out: neither factor needs it. The distribution of prefixes depends on the policy, but we are averaging a gradient already derived, not differentiating that average again. No independence across time is required.\nSo 7 is legal, though it can be noisy. Treat the baseline as fixed in the actor update. Fitting it on this very action and outcome can leak information even if its only input at inference is the prefix.",
         "starter": "",
         "hints": []
@@ -345,7 +345,7 @@
       {
         "id": "b2",
         "type": "reading",
-        "title": "The value of a minus sign",
+        "title": "Bellman equations · from Q to advantage",
         "prompt": "An action is one token. A state is a sequence. Appending a token is deterministic in plain decoding, even though sampling it is not.\n= s_t=(x,y_{<t}),\\quad a_t=y_t,\\quad s_{t+1}=s_t\\oplus a_t\n= \\begin{aligned}V^\\pi(s)&=\\mathbb E[G_t\\mid s_t=s]\\\\ Q^\\pi(s,a)&=\\mathbb E[G_t\\mid s_t=s,a_t=a]\\\\ A^\\pi(s,a)&=Q^\\pi(s,a)-V^\\pi(s)\\end{aligned}\nWith just a terminal pass reward, a prefix value is a probability of eventual success. For a nonterminal step without immediate reward, the new prefix already contains everything the next token changed.\n= A^\\pi(s,a)=V^\\pi(s\\oplus a)-V^\\pi(s)\n!prefix · 0.6|minus · 0.8|plus · 0.4\nIf the two tokens are equally likely, their advantages are +0.2 and −0.2. The average is zero before sampling. The minus can still lead to a failed answer. At EOS use the actual reward and zero terminal value; after a tool call average over possible observations.\n@2310.03173|Language modelling as a decision process · B-Coder · value-based program synthesis",
         "starter": "",
         "hints": []
@@ -377,7 +377,7 @@
   },
   {
     "id": "rl-03-v1",
-    "title": "03 · When normalisation changes the objective",
+    "title": "03 · GRPO and Dr GRPO · how normalisation changes the objective",
     "status": "available",
     "topic": "II · Credit assignment",
     "blocks": [
@@ -399,7 +399,7 @@
       {
         "id": "b1",
         "type": "reading",
-        "title": "Jannes’s question · Does the shared prefix cancel?",
+        "title": "GRPO · does the shared prefix cancel?",
         "prompt": "Two completions start with the same two tokens. The short answer passes; the long one fails. At a shared position, both gradients point in exactly the same direction before reward weighting. Does that position learn anything?\n!same opening|pass · 4 tokens|fail · 16 tokens\nUse a common nonterminal prefix shorter than four tokens for this calculation, with total lengths including EOS. Ignore clipping and KL; evaluate at the sampling policy. With standardised rewards +1 and −1, a shared score z contributes, before the group average:\n= \\underbrace{z-z}_{\\text{sum tokens}}=0,\\qquad \\underbrace{z/4-z/16}_{\\text{mean tokens}}=3z/16\nThe shorter answer wins the vote even at a token both answers chose. Swap the outcomes and the sign flips. This is a direct contribution, not a guarantee about the next probability: parameters are shared across positions.",
         "starter": "",
         "hints": []
@@ -407,7 +407,7 @@
       {
         "id": "b2",
         "type": "reading",
-        "title": "Three ways to compare siblings",
+        "title": "RLOO, GRPO and Dr GRPO · three ways to compare answers",
         "prompt": "Sample K independent completions of one prompt. RLOO subtracts the mean of the other rewards. Conditional on the prompt, those siblings tell you nothing about your own sampled action. Including yourself instead shrinks the residual by a known factor.\n= R_i-\\bar R=\\frac{K-1}{K}\\left(R_i-\\frac{\\sum_{j\\ne i}R_j}{K-1}\\right)\nFor fixed K this alone rescales the expected score update. Original GRPO also divides by group spread and averages tokens per response. With binary rewards and observed pass fraction f, population standardisation gives:\n= \\sigma=\\sqrt{f(1-f)},\\quad A_+=\\sqrt{\\frac{1-f}{f}},\\quad A_-=-\\sqrt{\\frac{f}{1-f}}\nA rare success gets a large positive coefficient; a rare failure gets a large negative one. Both nearly uniform groups get more weight relative to plain centring. Exactly uniform groups give zero here by convention. Dr. GRPO keeps centring but drops the group SD and replaces realised response length by a constant. That removes these two reweightings, not every effect of clipping or stale data.\n@2402.03300|DeepSeekMath · original GRPO\n@2402.14740|Back to Basics · leave-one-out REINFORCE\n@2503.20783v2|Liu et al. · Dr. GRPO",
         "starter": "",
         "hints": []
@@ -415,7 +415,7 @@
       {
         "id": "b3",
         "type": "reading",
-        "title": "Week 5 · The short wrong answer",
+        "title": "GRPO with length penalties · the short wrong answer",
         "prompt": "Now change the reward itself. If all answers fail, a penalty on every answer turns length into the only signal. For nonconstant lengths and positive c:\n= \\frac{-cT_i+c\\bar T}{c\\,\\sigma_T}=\\frac{\\bar T-T_i}{\\sigma_T}\nHalving the penalty changes nothing. Gating it on correctness instead gives a tie. In Lele’s small GSM8K experiment, the gated run averaged 137 tokens versus 185 without a penalty. The ungated model averaged just three on the test set. Check the formatting metric before calling that efficiency.\n@2612.23441v1|Lele · Efficiency or Collapse?",
         "starter": "",
         "hints": []
@@ -447,7 +447,7 @@
   },
   {
     "id": "rl-04-v1",
-    "title": "04 · Learning from the right mistakes",
+    "title": "04 · Monte Carlo, TD and GAE · assigning credit",
     "status": "available",
     "topic": "II · Credit assignment",
     "blocks": [
@@ -468,7 +468,7 @@
       {
         "id": "b1",
         "type": "reading",
-        "title": "Jannes’s question · What does the critic predict?",
+        "title": "Value vs advantage · what does the critic predict?",
         "prompt": "“A value model estimates the advantage right?”\nThe critic predicts a return from a prefix. To get an advantage we need a comparison. Freeze the same successful answer at two decision points. Compress the mistake and repair into one step each, with rewards 0 and 1.\n>V = 0.8|error · V = 0.3|repair · pass\n= \\widehat A^{\\rm MC}_0=1-0.8=+0.2\n= \\delta_0=0+0.3-0.8=-0.5,\\qquad \\delta_1=1+0-0.3=+0.7\nMonte Carlo asks how this run finished relative to expectation. One-step temporal difference asks how the outlook changed. A lucky recovery changes the first answer without making the mistake a good bet. But if the critic systematically undervalues recoverable states, TD may be the one that is wrong.",
         "starter": "",
         "hints": []
@@ -476,7 +476,7 @@
       {
         "id": "b2",
         "type": "reading",
-        "title": "How much of the rescue travels backwards?",
+        "title": "GAE · how far does a correction travel backwards?",
         "prompt": "The actor changes token probabilities. The critic supplies estimates, held fixed in that actor step. Let γ discount rewards, λ control how far later surprises travel and set terminal value to zero.\n= \\delta_t=r_t+\\gamma V_\\phi(s_{t+1})-V_\\phi(s_t)\n= \\widehat A_t^{\\rm GAE}=\\sum_{l=0}^{T-t-1}(\\gamma\\lambda)^l\\delta_{t+l}=\\delta_t+\\gamma\\lambda\\widehat A_{t+1}^{\\rm GAE}\nAt λ = 0 only the first surprise counts. At λ = 1 the intermediate predictions telescope, leaving the discounted return minus the initial prediction on a complete episode. At a time-limit truncation, keep a bootstrap value if the task continues.\n= \\gamma=1:\\qquad \\widehat A_0=-0.5+0.7\\lambda\nAt λ = 0.5 the mistake still gets −0.15. Above 5/7 the sign flips. More bootstrapping often reduces sampling noise, but error in the next value depends on the action. That error cannot be pulled outside the action expectation in 02.\n@1506.02438|Schulman et al. · Generalized Advantage Estimation",
         "starter": "",
         "hints": []
@@ -484,7 +484,7 @@
       {
         "id": "b3",
         "type": "reading",
-        "title": "A critic allowed to read other answers",
+        "title": "ICVL · a critic that reads other answers",
         "prompt": "Suppose the critic sees two other solutions to this same problem. One dropped the same minus and failed. The other checked the sign and passed. Those examples tell it what to look for without revealing how the current answer ends.\n= V_\\phi(s_t;C_x),\\qquad C_x=\\{(y_j,R_j):j\\ne i\\}\nManvi et al. put auxiliary rollouts and their rewards in the critic’s context. The target trace is read causally. With independent siblings given the prompt, the extra context need not leak the target action. Showing the target’s own return instead would let a critic copy the label and erase the learning signal. Independence protects a baseline, not an inaccurate bootstrap.\n@2611.35388v1|Manvi et al. · In-Context Value Learning, §§4.1–4.2",
         "starter": "",
         "hints": []
@@ -516,7 +516,7 @@
   },
   {
     "id": "rl-05-v1",
-    "title": "05 · Learning from the past",
+    "title": "05 · Off-policy learning, KL and REINFORCE-K",
     "status": "available",
     "topic": "III · Scaling RL",
     "blocks": [
@@ -537,7 +537,7 @@
       {
         "id": "b1",
         "type": "reading",
-        "title": "Jannes’s question · Forward in time",
+        "title": "Off-policy sampling · when the learner moves ahead",
         "prompt": "“I meant forward in time. The sampler is old by the time it arrives.”\nThe worker recorded μ. The learner now uses π. They can differ because weights changed, or because inference and training kernels differ even at identical weights. Use the probability the engine actually sampled from.\n>prefix · μ|token · μ → π|suffix · μ\nAt a fixed prefix, assume common positive support. Multiply by one ratio and cancel the sampler probability inside the sum:\n= w_t=\\frac{\\pi_\\theta(a_t\\mid s_t)}{\\mu(a_t\\mid s_t)},\\qquad \\sum_a\\mu(a\\mid s)w(a)f(s,a)=\\sum_a\\pi_\\theta(a\\mid s)f(s,a)\nIf f contains a sampled final reward, its conditional mean still uses the old continuation. The prefix was also drawn under the old policy. For example, if the old continuation always succeeds with probability 0.2 regardless of today’s token, reweighting that token leaves 0.2, even if the new continuation would succeed with probability 0.9.\n= \\frac{p_\\pi(\\tau\\mid x)}{p_\\mu(\\tau\\mid x)}=\\prod_{t<T} w_t\nThe product corrects the joint law under unchanged environment dynamics. Its variance can grow rapidly. For independent identical ratios of mean one and variance v at fixed length T, the second moment multiplies, giving variance (1+v)ᵀ − 1. Token correction makes a narrower promise.",
         "starter": "",
         "hints": []
@@ -545,7 +545,7 @@
       {
         "id": "b2",
         "type": "reading",
-        "title": "What REINFORCE-K differentiates",
+        "title": "REINFORCE-K · differentiating the penalty",
         "prompt": "The v2 PDF puts the learner first in the penalty. The direction from old to new in time is the opposite order, used by the sampled monitoring statistic. At one prefix, with ℓ = log w:\n= D_{\\rm KL}(\\pi\\Vert\\mu)=\\mathbb E_\\mu[w\\ell],\\qquad D_{\\rm KL}(\\mu\\Vert\\pi)=\\mathbb E_\\mu[-\\ell]\nThe paper keeps unclipped ratios. It centres each response reward within its prompt group. For B responses with N total sampled tokens, its practical loss is:\n= \\mathcal L=-\\frac1B\\sum_i\\frac1{T_i}\\sum_t\\operatorname{sg}(w_{it}A_i)\\log\\pi_{it}+\\frac{\\beta}{2N}\\sum_{i,t}\\ell_{it}^2\nStop the gradient through the reward weight, not through the squared log ratio. The latter pulls back in proportion to ℓ. Notice the two denominators: the reward term still has the length weighting from 03. Correcting token probabilities does not undo that choice.\n@2612.27713v2|Hu et al. · REINFORCE-K, equations 6–9 and Figure 4",
         "starter": "",
         "hints": []
@@ -553,7 +553,7 @@
       {
         "id": "b3",
         "type": "reading",
-        "title": "Why the two directions briefly agree",
+        "title": "Forward vs reverse KL · why the directions briefly agree",
         "prompt": "Normalisation is the missing step. Since the expectation of the ratio is one, expanding the exponential around zero gives:\n= 0=\\mathbb E_\\mu[e^\\ell-1]=\\mathbb E_\\mu[\\ell+\\tfrac12\\ell^2]+O(\\mathbb E_\\mu|\\ell|^3)\n= \\mathbb E_\\mu[e^\\ell\\ell]\\approx\\mathbb E_\\mu[\\ell+\\ell^2]\\approx\\tfrac12\\mathbb E_\\mu[\\ell^2]\\approx-\\mathbb E_\\mu[\\ell]\nThis is local: uniformly small log ratios suffice. A tiny observed average does not. Give a rare token probability 0.0001 under the engine and 0.1 under the learner. Its ratio is 1,000. Even averaging exactly over both tokens, the quadratic gives 0.00793 nats against learner-first KL 0.596 and engine-first KL 0.105. Weight variance is about 99.81. The tail is downweighted by the very sampler that rarely sees it.\nThe paper’s variance control depends on bounded ratios; a huge bound can be useless. With zero sampler support for a learner action, even the change-of-measure identity fails.",
         "starter": "",
         "hints": []
@@ -608,7 +608,7 @@
       {
         "type": "reading",
         "id": "b1",
-        "title": "Back to “wait” · differentiate by hand",
+        "title": "PPO vs CISPO · differentiate the “wait” update",
         "prompt": "Keep A = +1 for this isolated comparison, use PPO thresholds 0.8 and 1.2 and give CISPO only the upper cap 1.2. Ignore KL and reduction factors. The ratio is 0.15 / 0.10 = 1.5. We compare derivatives with respect to ℓ, not the forward values of different objectives.\n= \\begin{aligned}\\partial_\\ell(\\rho A)&=1.5\\\\ \\partial_\\ell\\min(\\rho A,1.2A)&=0\\\\ \\partial_\\ell[\\operatorname{sg}(1.2A)\\ell]&=1.2\\end{aligned}\nNow make the advantage −1 without changing the ratio. PPO gives −1.5, CISPO −1.2. At ratio 0.5 and advantage −1, PPO gives zero and upper-only CISPO gives −0.5. The sign matters for PPO; the cap acts on the weight in CISPO.\nAt the first exactly on-policy evaluation the ratio is one. With identical advantages, masks, reductions and no separate penalty, the three token gradients agree. If two implementations disagree there, inspect those ingredients before blaming clipping. To isolate clipping in an experiment, reuse identical frozen rollouts, then vary only the surrogate and log the fractions of zeroed and capped tokens by advantage sign.",
         "starter": "",
         "hints": []
@@ -861,7 +861,7 @@
   },
   {
     "id": "course-04",
-    "title": "04 · Which baseline makes the gradient quietest?",
+    "title": "04 · Policy gradient variance and optimal baselines",
     "status": "available",
     "topic": "Policy gradients · 45 min · Variance and control variates",
     "blocks": [
@@ -931,7 +931,7 @@
   },
   {
     "id": "course-05",
-    "title": "05 · How far should a critic look?",
+    "title": "05 · Monte Carlo, TD and GAE · how far should a critic look?",
     "status": "available",
     "topic": "Policy gradients · 45 min · Actor–critic, returns and bootstrapping",
     "blocks": [
@@ -1003,7 +1003,7 @@
   },
   {
     "id": "course-06",
-    "title": "06 · Can we reward progress without changing the goal?",
+    "title": "06 · Reward shaping, process rewards and ICVL",
     "status": "available",
     "topic": "Policy gradients · 45 min · Process supervision, branching and in-context critics",
     "blocks": [
@@ -1072,7 +1072,7 @@
   },
   {
     "id": "course-07",
-    "title": "07 · What can old samples tell us?",
+    "title": "07 · Importance sampling · what can old samples tell us?",
     "status": "available",
     "topic": "Importance sampling · Trajectories, prefixes and effective sample size",
     "blocks": [
@@ -1141,7 +1141,7 @@
   },
   {
     "id": "course-08",
-    "title": "08 · Why clip a policy update?",
+    "title": "08 · TRPO and PPO · why clip a policy update?",
     "status": "available",
     "topic": "Proximal policy optimization · Trust regions, actor–critic and entropy",
     "blocks": [
@@ -1211,7 +1211,7 @@
   },
   {
     "id": "course-09",
-    "title": "09 · Can other answers replace the critic?",
+    "title": "09 · GRPO, RLOO and Dr GRPO · can other answers replace the critic?",
     "status": "available",
     "topic": "Group relative policy optimization · Bias, length and process supervision",
     "blocks": [
@@ -1281,7 +1281,7 @@
   },
   {
     "id": "course-10",
-    "title": "10 · Ten updates on the same tokens",
+    "title": "10 · Policy gradients · ten updates on the same tokens",
     "status": "available",
     "topic": "Policy gradients · 60 min · Baselines, clipping and reductions",
     "blocks": [
@@ -1360,7 +1360,7 @@
   },
   {
     "id": "course-11",
-    "title": "11 · Which policy wrote this token?",
+    "title": "11 · Async RL · policy lag and decoupled PPO",
     "status": "available",
     "topic": "Asynchronous reinforcement learning · 50 min · Sampling, trust and lag",
     "blocks": [
@@ -1432,7 +1432,7 @@
   },
   {
     "id": "course-12",
-    "title": "12 · What did the policy forget?",
+    "title": "12 · KL, entropy and on-policy SFT · what did the policy forget?",
     "status": "available",
     "topic": "Distribution shift · 55 min · Divergence, entropy and on-policy supervision",
     "blocks": [
@@ -1598,7 +1598,7 @@
   },
   {
     "id": "course-14",
-    "title": "14 · Build a miniature RL trainer",
+    "title": "14 · Build a miniature REINFORCE, PPO and GRPO trainer",
     "status": "available",
     "topic": "V · Production systems",
     "glossary": {
