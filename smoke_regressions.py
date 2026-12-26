@@ -109,6 +109,8 @@ class Browser(unittest.TestCase):
         self.assertEqual(self.answer.input_value(), "x = 1" + suffix * 2)
 
     def test_lecture_precedes_practice(self):
+        self.page.unroute("https://cdn.jsdelivr.net/**")
+        self.page.reload()
         import json
         import sqlite3
         from pathlib import Path
@@ -130,10 +132,17 @@ class Browser(unittest.TestCase):
             key.locator('summary').click()
             expect(key).to_contain_text('ρ (rho)', timeout=1000)
             key.locator('summary').click()
+            prose = editor.locator(':scope > .essay').all_text_contents()
             if chapter['id'] in ('rl-03-v1', 'rl-06-v1'):
-                prose = editor.locator(':scope > .essay').all_text_contents()
                 self.assertIn('ρ (rho)', ' '.join(prose))
                 self.assertIn('Group Relative Policy Optimisation', ' '.join(prose))
+            if chapter['id'] == 'rl-06-v1':
+                penalty, reuse = prose[3:5]
+                self.assertLess(penalty.index('wrong key'), penalty.index('subtract the mean'))
+                self.assertLess(reuse.index('saved tokens'), reuse.index('ρ (rho)'))
+                self.assertIn('same prefix', reuse)
+                self.assertEqual(editor.locator('.essay .formula').count(), editor.locator('.essay .katex').count())
+                self.assertEqual(editor.locator('.katex-error').count(), 0)
             if chapter['id'] == 'rl-03-v1':
                 self.assertIn('From a token weight to a gradient', titles)
                 self.assertIn('When the group says nothing', titles)
