@@ -103,8 +103,8 @@ function reading(b){
   }
   return section;
 }
-const parts=['I · Foundations','II · Credit assignment and variance','III · Policy optimisation','IV · Asynchronous RL and stability','V · Production systems','VI · Open-weight safety'];
-const partOf=l=>parts[[3,6,10,12,14,16].findIndex(x=>Number(l.id.slice(-2))<=x)];
+const parts=['I · Foundations','II · Credit assignment and variance','III · Policy optimisation','IV · Asynchronous RL and stability','V · Production systems','VI · Open-weight safety','VII · Pretraining systems'];
+const partOf=l=>parts[[3,6,10,12,14,16,17].findIndex(x=>Number(l.id.slice(-2))<=x)];
 const isCourse=l=>/^course-\d\d$/.test(l?.id);
 const course=()=>lessons.filter(isCourse).sort((a,b)=>a.id.localeCompare(b.id));
 function openLesson(l,section){
@@ -119,6 +119,7 @@ function reference(line){
   const id=ref[1],a=E('a',ref[2]+' ↗');
   if(/^\d{4}\.\d{4,5}(?:v\d+)?$/.test(id))a.href='https://arxiv.org/abs/'+id;
   else if(/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/blob\/[0-9a-f]{40}\/[\w./-]+(?:#L\d+(?:-L?\d+)?)?$/.test(id))a.href=id;
+  else if(['https://www.dwarkesh.com/p/notes-on-pretraining-parallelisms','https://www.dwarkesh.com/p/reiner-pope'].includes(id))a.href=id;
   else return null;
   a.target='_blank';a.rel='noopener noreferrer';return a;
 }
@@ -342,7 +343,17 @@ function attachThread(panel,b,i,lecture=false){
   }
 }
 function pythonComment(text){return text.split(/\r\n?|\n/).map(x=>'# '+x).join('\n')}
-function block(b,i){const d=entry(b),sec=E('article',null,'panel'),title=b.title||`Exercise ${i+1}`,ta=E('textarea'),prompt=E('p',b.prompt,'preserve'),preview=E('div',null,'preview');sec.append(E('div',`${String(i+1).padStart(2,'0')} / ${b.type}`,'cap'),E('h3',title),prompt);ta.value=d.answer??b.starter??'';ta.id='answer-'+i;const label=E('label',b.type==='math'?'Your expression (LaTeX)':b.type==='code'?'Python editor':'Your answer');label.htmlFor=ta.id;if(b.type==='code'||b.type==='math'){ta.className='code';ta.spellcheck=false}if(b.type==='quiz'&&b.options?.length){const opts=E('div',null,'row');b.options.forEach(o=>opts.append(btn(o,()=>{ta.value=o;ta.dispatchEvent(new Event('input'))})));sec.append(opts)}sec.append(label,ta);ta.oninput=()=>{d.answer=ta.value;changed();if(b.type==='math')math(preview,ta.value)};if(b.type==='math'){sec.append(preview);math(preview,ta.value)}const actions=E('div',null,'row');if(b.type==='code'){ta.rows=8;const out=E('pre',d.output||'No output yet.'),halt=btn('Stop',()=>{stop();msg('Run stopped.')});halt.disabled=true;actions.append(btn('Run Python',()=>launch(b,d,ta.value,out,halt)),halt);if(b.tests)actions.append(btn('Run tests',()=>launch(b,d,ta.value+'\n\n'+b.tests,out,halt)));sec.append(actions,out)}const hints=b.hints||[],count=Math.min(hints.length,Math.max(0,Number(d.hints)||0));if(hints.length){const notes=E('div');for(let j=0;j<count;j++){const h=String(hints[j]);const note=E('p',`Hint ${j+1}: ${h}`,'note preserve');if(b.type==='math'&&lesson.id===series[0]){note.classList.add('formula');math(note,h)}notes.append(note,btn(`Append hint ${j+1} to answer`,()=>{if(!confirm('Append this hint after your existing work?'))return;ta.value+=(ta.value?'\n\n':'')+(b.type==='code'?pythonComment(h):h);ta.dispatchEvent(new Event('input'))}))}if(count<hints.length)notes.append(btn(`Reveal next hint (${count+1}/${hints.length})`,()=>{if(!confirm('Reveal the next hint? Your answer will stay unchanged.'))return;d.hints=count+1;changed();stop();render()}));sec.append(notes)}const tutor=E('details'),share=E('input'),check=E('label'),row=E('div',null,'row');tutor.id='tutor-'+b.id;share.type='checkbox';check.append(share,document.createTextNode(' Include this block’s output'));tutor.append(E('summary','Adaptive tutor · Hecate'));
+function block(b,i){const d=entry(b),sec=E('article',null,'panel'),title=b.title||`Exercise ${i+1}`,ta=E('textarea'),prompt=E('p',b.prompt,'preserve'),preview=E('div',null,'preview');sec.append(E('div',`${String(i+1).padStart(2,'0')} / ${b.type}`,'cap'),E('h3',title),prompt);ta.value=d.answer??b.starter??'';ta.id='answer-'+i;const label=E('label',b.type==='math'?'Your expression (LaTeX)':b.type==='code'?'Python editor':'Your answer');label.htmlFor=ta.id;if(b.type==='code'||b.type==='math'){ta.className='code';ta.spellcheck=false}if(b.type==='quiz'&&b.options?.length){const opts=E('div',null,'row');b.options.forEach(o=>opts.append(btn(o,()=>{ta.value=o;ta.dispatchEvent(new Event('input'))})));sec.append(opts)}sec.append(label,ta);
+if(b.type==='quiz' && b.options?.includes(b.key) && b.explanation){
+  const feedback=E('p');feedback.setAttribute('role','status');
+  ta.addEventListener('input',()=>{feedback.textContent=''});
+  sec.append(btn('Check answer',()=>{
+    const choice=b.options.find(o=>o.toLowerCase()===ta.value.trim().toLowerCase());
+    feedback.textContent=!choice?'Select one of the options above.':
+      choice===b.key?'Correct. '+b.explanation:'Try again. '+b.hints[0];
+  }),feedback);
+}
+ta.oninput=()=>{d.answer=ta.value;changed();if(b.type==='math')math(preview,ta.value)};if(b.type==='math'){sec.append(preview);math(preview,ta.value)}const actions=E('div',null,'row');if(b.type==='code'){ta.rows=8;const out=E('pre',d.output||'No output yet.'),halt=btn('Stop',()=>{stop();msg('Run stopped.')});halt.disabled=true;actions.append(btn('Run Python',()=>launch(b,d,ta.value,out,halt)),halt);if(b.tests)actions.append(btn('Run tests',()=>launch(b,d,ta.value+'\n\n'+b.tests,out,halt)));sec.append(actions,out)}const hints=b.hints||[],count=Math.min(hints.length,Math.max(0,Number(d.hints)||0));if(hints.length){const notes=E('div');for(let j=0;j<count;j++){const h=String(hints[j]);const note=E('p',`Hint ${j+1}: ${h}`,'note preserve');if(b.type==='math'&&lesson.id===series[0]){note.classList.add('formula');math(note,h)}notes.append(note,btn(`Append hint ${j+1} to answer`,()=>{if(!confirm('Append this hint after your existing work?'))return;ta.value+=(ta.value?'\n\n':'')+(b.type==='code'?pythonComment(h):h);ta.dispatchEvent(new Event('input'))}))}if(count<hints.length)notes.append(btn(`Reveal next hint (${count+1}/${hints.length})`,()=>{if(!confirm('Reveal the next hint? Your answer will stay unchanged.'))return;d.hints=count+1;changed();stop();render()}));sec.append(notes)}const tutor=E('details'),share=E('input'),check=E('label'),row=E('div',null,'row');tutor.id='tutor-'+b.id;share.type='checkbox';check.append(share,document.createTextNode(' Include this block’s output'));tutor.append(E('summary','Adaptive tutor · Hecate'));
 attachThread(tutor,b,i);
 if(isCourse(lesson)){sec.append(tutor);return sec}
 tutor.append(E('div','Manual feedback queue','cap manual'),E('small','No automatic reply here. Copy your saved message to Telegram or check for earlier proposals.'),check);const receipt=E('div');receipt.setAttribute('role','status');

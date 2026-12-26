@@ -40,6 +40,23 @@ class Course(unittest.TestCase):
         expect(g.locator('article')).to_have_count(0)
         expect(g.locator('.essay .katex').first).to_be_visible()
 
+    def test_compute(self):
+        g = self.page
+        g.locator('[data-lesson="course-17"]').click()
+        expect(g.locator('#editor .essay a[href*="dwarkesh.com"]')).to_have_count(2)
+        expect(g.locator('#editor .essay .katex').first).to_be_visible()
+        g.get_by_text('Start attempt',exact=True).click()
+        expect(g.locator('article')).to_have_count(3)
+        for i, answer in enumerate(['6ND', '160B', '658 TFLOP/s']):
+            block = g.locator('article').nth(i)
+            block.get_by_text(answer,exact=True).click()
+            block.get_by_text('Check answer',exact=True).click()
+            expect(block.get_by_role('status').filter(has_text='Correct.')).to_be_visible()
+        g.get_by_text('Save attempt',exact=True).click()
+        expect(g.locator('#saveState')).to_contain_text('Saved')
+        g.reload()
+        expect(g.locator('#answer-0')).to_have_value('6ND')
+
     def test_tracker(self):
         g = self.page
         g.locator('[data-lesson="course-14"]').click()
@@ -86,7 +103,7 @@ class Course(unittest.TestCase):
 
     def test_curriculum(self):
         g = self.page
-        self.assertEqual(sorted(l['id'] for l in self.chapters),[f'course-{i:02}' for i in range(1,17)])
+        self.assertEqual(sorted(l['id'] for l in self.chapters),[f'course-{i:02}' for i in range(1,18)])
         for chapter in self.chapters:
             with self.subTest(chapter=chapter['id']):
                 g.locator('[data-lesson="'+chapter['id']+'"]').click()

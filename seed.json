@@ -1791,5 +1791,70 @@
         ]
       }
     ]
+  },
+  {
+    "id": "course-17",
+    "title": "17 · Estimating training compute with 6ND",
+    "topic": "VII · Pretraining systems",
+    "status": "available",
+    "glossary": {
+      "6ND": "Approximate training FLOPs for N dense matrix weights and D processed tokens.",
+      "Nₑff": "Average weight applications per token, including recurrent reuse.",
+      "MFU": "Model FLOPs utilisation: useful throughput divided by peak throughput.",
+      "FSDP": "Fully sharded data parallelism."
+    },
+    "blocks": [
+      {
+        "id": "rule",
+        "title": "Recall the rule",
+        "type": "quiz",
+        "prompt": "For N dense weights and D processed tokens, roughly how much work does training take?",
+        "options": [
+          "2ND",
+          "6ND",
+          "12ND"
+        ],
+        "key": "6ND",
+        "starter": "",
+        "hints": [
+          "Count one forward product and two backward products."
+        ],
+        "explanation": "Three products at two operations per weight and token."
+      },
+      {
+        "id": "loop",
+        "title": "Count the passes",
+        "type": "quiz",
+        "prompt": "A model applies 320B weights per token including two full passes. How many are active per pass?",
+        "options": [
+          "160B",
+          "320B",
+          "640B"
+        ],
+        "key": "160B",
+        "starter": "",
+        "hints": [
+          "The total already includes both passes."
+        ],
+        "explanation": "Divide by two. Reusing the weights saves storage, not arithmetic."
+      },
+      {
+        "id": "rate",
+        "title": "Check the units",
+        "type": "quiz",
+        "prompt": "A GPU contributes 6.58 × 10¹⁷ model FLOPs over 1,000 seconds. What is its average rate?",
+        "options": [
+          "658 FLOP/s",
+          "658 PFLOP/s",
+          "658 TFLOP/s"
+        ],
+        "key": "658 TFLOP/s",
+        "starter": "",
+        "hints": [
+          "Divide by seconds, then express the rate in trillions."
+        ],
+        "explanation": "6.58 × 10¹⁴ operations per second is 658 trillion per second."
+      }
+    ]
   }
 ]
