@@ -135,6 +135,15 @@ class Course(unittest.TestCase):
         g.get_by_text('Start attempt',exact=True).click()
         expect(g.locator('article').nth(1)).to_contain_text('conditional probabilities')
 
+    def test_gae_dialogue(self):
+        g = self.page
+        g.locator('[data-lesson="course-05"]').click()
+        essay = g.locator('#editor > .essay').filter(has_text='like the baseline in grpo is wrong')
+        expect(essay).to_contain_text('like infra failure even', timeout=2500)
+        expect(essay).to_contain_text('credit-assignment mechanism')
+        expect(essay.locator('.katex').first).to_be_visible()
+        expect(essay.locator('.katex-error')).to_have_count(0)
+
     def test_critic_evidence(self):
         g = self.page
         g.locator('[data-lesson="course-08"]').click()
