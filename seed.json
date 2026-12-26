@@ -1079,7 +1079,7 @@
   },
   {
     "id": "course-07",
-    "title": "07 · Importance sampling · what can old samples tell us?",
+    "title": "07 · Async RL and importance sampling · why long rollouts are hard to reuse",
     "status": "available",
     "topic": "Importance sampling · Trajectories, prefixes and effective sample size",
     "blocks": [
@@ -1087,7 +1087,7 @@
         "id": "support",
         "type": "text",
         "title": "01 · A log without R",
-        "prompt": "Two batches of 50 contain no R. One sampler flips a fair coin. The other masks R. Which sampling design admits unbiased IS for arbitrary terminal rewards? Explain what the observed ESS can and cannot tell you.",
+        "prompt": "A sampler chooses a first token L or R. Two batches of 50 contain no R. One sampler flips a fair coin. The other masks R. Which sampling design admits unbiased IS for arbitrary terminal rewards when the target allows both tokens? Explain what the observed ESS can and cannot tell you.",
         "starter": "Random omission: \nMasking: \nEvidence I need: ",
         "hints": [
           "Distinguish a missing row from a zero probability.",
@@ -1098,8 +1098,8 @@
         "id": "prefix",
         "type": "math",
         "title": "02 · Erase only the suffix",
-        "prompt": "Use an auxiliary reward r₁ equal to one for L and zero for R. Show the conditional sum that removes ρ₂, then find the expected terminal estimate if you incorrectly erase ρ₁ instead. Keep x fixed.",
-        "starter": "\\begin{aligned}\\mathbb E_b[Wr_1\\mid x,a_1]&=\\rho_1 r_1\\sum_a\\;?\\\\ \\mathbb E_b[\\rho_2r_2\\mid x]&=\\;?\\end{aligned}",
+        "prompt": "For this exercise only, the frozen behaviour policy π_old (b in older drafts) chooses L or R equally, then + or − equally. The target chooses L with probability 0.6. Its conditional probabilities of + after L and R are 0.75 and 0.25 respectively. Reward r₁ is one for L and zero otherwise; r₂ is one for + and zero otherwise. Show why ρ₂ drops out of the first reward term. What terminal estimate do you get in expectation if you drop ρ₁ instead? Condition on prompt x.",
+        "starter": "\\begin{aligned}\\mathbb E_{\\pi_{\\mathrm{old}}}[Wr_1\\mid x,a_1]&=\\rho_1 r_1\\sum_a\\;?\\\\ \\mathbb E_{\\pi_{\\mathrm{old}}}[\\rho_2r_2\\mid x]&=\\;?\\end{aligned}",
         "hints": [
           "\\sum_a \\pi_{\\mathrm{old}}(a\\mid x,a_1)\\rho_2(a)=\\sum_a\\pi_\\theta(a\\mid x,a_1)",
           "\\mathbb E_{\\pi_{\\mathrm{old}}}[\\rho_2r_2\\mid x]=\\sum_{a_1}\\pi_{\\mathrm{old}}(a_1\\mid x)\\pi_\\theta(+\\mid x,a_1)"
@@ -1121,7 +1121,7 @@
         "id": "decision",
         "type": "quiz",
         "title": "04 · Choose a correction",
-        "prompt": "A new policy changes only how often it selects L. Old logs cover all paths. Which weight gives an unbiased estimate of the new terminal success rate without modeling rewards? Explain why.",
+        "prompt": "A response has two decisions: choose L or R, then + or −. A new policy changes only how often it selects L. Old logs cover all paths. Which weight gives an unbiased estimate of the new terminal success rate without modeling rewards? Explain why.",
         "starter": "",
         "hints": [
           "What happens to the conditional second-token ratio?",
@@ -1144,8 +1144,13 @@
       "ESS": "Effective sample size. Here a measure of how concentrated the observed weights are.",
       "self-normalization": "Divide weighted totals by the sum of weights instead of the sample count.",
       "score": "Derivative of a log probability with respect to a model parameter.",
-      "π_old": "Frozen policy that generated this batch. Its action probabilities are not reward baselines.",
-      "πθ": "Current target policy with parameters θ."
+      "π_old": "Single frozen behaviour policy when the sampler stays fixed.",
+      "πθ": "Current target policy with parameters θ.",
+      "μₜ": "Actual behaviour policy for token t, after decoding transformations.",
+      "ρₜ": "Target probability divided by behaviour probability of the sampled token, at the same prefix.",
+      "W₁:ₜ": "Product of the first t token ratios.",
+      "Policy lag": "Mismatch due to parameter updates since the rollout snapshot.",
+      "V-trace": "A bootstrapped value target that truncates importance ratios."
     }
   },
   {

@@ -22,6 +22,8 @@ class Course(unittest.TestCase):
         self.server.app.config['TUTOR_HASH'] = sha256(self.token.encode()).hexdigest()
         self.chapters = [l for l in json.loads(Path('seed.json').read_text()) if l['id'].startswith('course-')]
         for chapter in self.chapters:
+            if chapter['id'] == 'course-07':
+                chapter['blocks'][1]['prompt'] = 'Use an auxiliary reward r₁ equal to one for L and zero for R. Show the conditional sum that removes ρ₂, then find the expected terminal estimate if you incorrectly erase ρ₁ instead. Keep x fixed.'
             if chapter['id'] == 'course-04':
                 chapter['blocks'][1]['prompt'] = "Keep the two success probabilities fixed but let 0 < p < 1 vary. Expand D and N by first action, cancel their common factor and find the p where b★ equals J."
             if 'Rₜ' in chapter.get('glossary', {}):
@@ -114,6 +116,24 @@ class Course(unittest.TestCase):
         self.assertIn('RLOO', text)
         g.get_by_text('Start attempt',exact=True).click()
         expect(g.locator('article').nth(1)).to_contain_text('distinct constants q₁ and q₂')
+
+    def test_async_importance(self):
+        g = self.page
+        g.locator('[data-lesson="course-07"]').click()
+        essay = g.locator('#editor > .essay')
+        titles = essay.locator('h3').all_text_contents()
+        self.assertIn('Async RL', titles[0])
+        prose = ' '.join(essay.all_text_contents())
+        for word in ('support', 'V-trace', 'AReaL', 'effective sample size', 'terminal reward'):
+            self.assertIn(word, prose)
+        self.assertIn('same positive support', essay.nth(1).inner_text())
+        math = ' '.join(essay.locator('.katex annotation').all_text_contents())
+        for term in (r'\prod', r'\chi', r'\nabla_\theta', r'W_{1:t}'):
+            self.assertIn(term, math)
+        for ref in ('1910.06508','1802.01561','2505.24298'):
+            expect(essay.locator(f'a[href*="{ref}"]').first).to_be_visible()
+        g.get_by_text('Start attempt',exact=True).click()
+        expect(g.locator('article').nth(1)).to_contain_text('conditional probabilities')
 
     def test_tracker(self):
         g = self.page

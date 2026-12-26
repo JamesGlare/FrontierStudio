@@ -729,14 +729,22 @@ def revision():
     return rev
 
 
+# Only refresh original wording that assumed a retired lecture example.
+_PRIOR_PROMPTS = {
+    ('course-04', 'optimal', 'math'): 'Keep the two success probabilities fixed but let 0 < p < 1 vary. Expand D and N by first action, cancel their common factor and find the p where b★ equals J.',
+    ('course-07', 'support', 'text'): 'Two batches of 50 contain no R. One sampler flips a fair coin. The other masks R. Which sampling design admits unbiased IS for arbitrary terminal rewards? Explain what the observed ESS can and cannot tell you.',
+    ('course-07', 'prefix', 'math'): 'Use an auxiliary reward r₁ equal to one for L and zero for R. Show the conditional sum that removes ρ₂, then find the expected terminal estimate if you incorrectly erase ρ₁ instead. Keep x fixed.',
+    ('course-07', 'decision', 'quiz'): 'A new policy changes only how often it selects L. Old logs cover all paths. Which weight gives an unbiased estimate of the new terminal success rate without modeling rewards? Explain why.',
+}
+
+
 def refresh_prompt(lid, block):
-    # Only replace the exact exercise wording that depended on the retired lecture.
-    key = (lid, block["id"])
-    if (key == ("course-04", "optimal") and block["type"] == "math"
-            and block["prompt"] == "Keep the two success probabilities fixed but let 0 < p < 1 vary. Expand D and N by first action, cancel their common factor and find the p where b★ equals J."):
-        current = current_app.extensions["published_blocks"].get(key)
-        if current:
-            block["prompt"] = current["prompt"]
+    key = (lid, block["id"], block["type"])
+    if key not in _PRIOR_PROMPTS or block["prompt"] != _PRIOR_PROMPTS[key]:
+        return
+    current = current_app.extensions["published_blocks"].get(key[:2])
+    if current and current["type"] == block["type"]:
+        block["prompt"] = current["prompt"]
 
 
 def owned(aid, rev=None):
