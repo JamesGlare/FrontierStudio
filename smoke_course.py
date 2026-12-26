@@ -135,6 +135,17 @@ class Course(unittest.TestCase):
         g.get_by_text('Start attempt',exact=True).click()
         expect(g.locator('article').nth(1)).to_contain_text('conditional probabilities')
 
+    def test_critic_evidence(self):
+        g = self.page
+        g.locator('[data-lesson="course-08"]').click()
+        essay = g.locator('#editor > .essay')
+        for idx, ref, result in [(8,'2611.32013','342'),(9,'2611.35388','29.27%'),(10,'2609.39247','18.5%')]:
+            section = essay.nth(idx)
+            expect(section.locator(f'a[href*="{ref}"]')).to_be_visible(timeout=2000)
+            expect(section).to_contain_text(result)
+        expect(essay.nth(8).locator('.katex').first).to_be_visible()
+        expect(g.locator('article')).to_have_count(0)
+
     def test_tracker(self):
         g = self.page
         g.locator('[data-lesson="course-14"]').click()
