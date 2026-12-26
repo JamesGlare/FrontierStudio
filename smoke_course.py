@@ -21,6 +21,9 @@ class Course(unittest.TestCase):
         self.token = secrets.token_urlsafe(32)
         self.server.app.config['TUTOR_HASH'] = sha256(self.token.encode()).hexdigest()
         self.chapters = [l for l in json.loads(Path('seed.json').read_text()) if l['id'].startswith('course-')]
+        for chapter in self.chapters:
+            if 'Rₜ' in chapter.get('glossary', {}):
+                chapter['glossary']['Gₜ'] = chapter['glossary'].pop('Rₜ')
         with sqlite3.connect(self.server.db) as db:
             db.executemany('INSERT INTO lessons(id,body) VALUES(?,?)', [(l['id'],json.dumps(dict(l, title='Earlier title') if l['id'] in ('course-15','course-16') else l)) for l in self.chapters])
         self.page.reload()
@@ -69,6 +72,19 @@ class Course(unittest.TestCase):
         expect(first).to_contain_text('behaviour policy')
         expect(first).to_contain_text('group mean reward')
         expect(first.locator('.katex annotation').filter(has_text='pi_{\\mathrm{old}}').first).to_be_attached()
+
+    def test_return_notation(self):
+        g = self.page
+        g.get_by_text('Notation index', exact=True).click()
+        g.get_by_label('Search notation').fill('Rₜ')
+        expect(g.locator('#references').get_by_text('Rₜ', exact=True).first).to_be_visible(timeout=2000)
+        g.get_by_text('Close', exact=True).click()
+        for lid in ('course-01','course-02','course-03','course-05','course-06'):
+            g.locator(f'[data-lesson="{lid}"]').click()
+            prose = ' '.join(g.locator('#editor > .essay').all_text_contents())
+            self.assertIn('Rₜ', prose)
+            self.assertNotIn('Gₜ', prose)
+            self.assertNotIn('G_t', prose)
 
     def test_tracker(self):
         g = self.page

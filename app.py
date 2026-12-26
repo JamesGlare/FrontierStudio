@@ -102,8 +102,9 @@ def create_app(database=None, seed_path=None, secure=None):
     published = [item for item in json.loads((ROOT / "seed.json").read_text(encoding="utf-8"))
                  if item["id"] in lectures]
     titles = {item["id"]: item["title"] for item in published}
-    reading_titles = {(item["id"], block["id"]): block["title"]
-                      for item in published for block in item["blocks"] if block["type"] == "reading"}
+    glossaries = {item["id"]: item["glossary"] for item in published if "glossary" in item}
+    published_blocks = {(item["id"], block["id"]): block
+                        for item in published for block in item["blocks"]}
     target = database or os.environ.get("FRONTIER_DATABASE_URL")
     pg = str(target).startswith(("postgres://", "postgresql://"))
     if pg:
@@ -286,10 +287,16 @@ def create_app(database=None, seed_path=None, secure=None):
                 lesson["lecture"] = lectures[lesson["id"]]
                 if lesson["id"] in titles:
                     lesson["title"] = titles[lesson["id"]]
+                    if lesson["id"] in glossaries:
+                        lesson["glossary"] = glossaries[lesson["id"]]
                     for block in lesson["blocks"]:
-                        key = (lesson["id"], block["id"])
-                        if block["type"] == "reading" and key in reading_titles:
-                            block["title"] = reading_titles[key]
+                        current = published_blocks.get((lesson["id"], block["id"]))
+                        if not current or current["type"] != block["type"]:
+                            continue
+                        if block["type"] == "reading":
+                            block.update(title=current["title"], prompt=current["prompt"])
+                        elif block["prompt"] == current["prompt"] and "hints" in current:
+                            block["hints"] = current["hints"]
         attempts, completed = [], []
         for row in db().execute("SELECT * FROM attempts WHERE uid=? ORDER BY rowid", (g.uid,)):
             if row["id"].startswith(LECTURE_PREFIX):

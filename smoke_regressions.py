@@ -124,6 +124,7 @@ class Browser(unittest.TestCase):
             for block in lesson["blocks"]:
                 if block["type"] == "reading":
                     block["title"] = "Old reading"
+                    block["prompt"] = "Old reading text"
         with sqlite3.connect(self.server.db) as db:
             db.executemany("INSERT INTO lessons(id, body) VALUES (?, ?)",
                            [(l["id"], json.dumps(l)) for l in stored])
@@ -137,6 +138,7 @@ class Browser(unittest.TestCase):
             expect(editor.locator(":scope > .essay .formula").first).to_be_visible()
             titles = editor.locator(":scope > .essay h3").all_text_contents()
             self.assertGreaterEqual(len(titles), 3)
+            self.assertNotIn('Old reading text', editor.inner_text())
             key = editor.locator(':scope > details').first
             key.locator('summary').click()
             expect(key).to_contain_text('ρ (rho)', timeout=1000)
