@@ -1529,7 +1529,7 @@
   },
   {
     "id": "course-13",
-    "title": "13 · Which policy sampled this token? Async PPO and GRPO in five codebases",
+    "title": "13 · RL framework design · judges, subagents and shared workers",
     "status": "available",
     "topic": "Asynchronous training · 60 min · Queues, policy versions and gradient correction",
     "blocks": [

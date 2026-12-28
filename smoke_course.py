@@ -155,6 +155,22 @@ class Course(unittest.TestCase):
         expect(essay.nth(8).locator('.katex').first).to_be_visible()
         expect(g.locator('article')).to_have_count(0)
 
+    def test_framework_design(self):
+        g = self.page
+        g.locator('[data-lesson="course-13"]').click()
+        boards = g.locator('.essay > svg.design')
+        expect(boards).to_have_count(10, timeout=2200)
+        for width in (390, 1280):
+            g.set_viewport_size(dict(width=width, height=850))
+            self.assertTrue(g.evaluate('document.documentElement.scrollWidth <= innerWidth'))
+            self.assertTrue(boards.evaluate_all('els=>els.every(e=>[...e.querySelectorAll("text")].every(t=>t.getComputedTextLength()<326))'))
+        for term in ('time.sleep', 'parent_id', 'compaction', 'pairwise', 'StalenessManager'):
+            expect(g.locator('.essay').filter(has_text=term).first).to_be_visible()
+        expect(g.locator('.essay a[href*="L814-L831"]')).to_be_visible()
+        audit = g.locator('.essay > details').filter(has_text='two-answer audit')
+        audit.locator('summary').click()
+        expect(audit.locator('.katex').first).to_be_visible()
+
     def test_tracker(self):
         g = self.page
         g.locator('[data-lesson="course-14"]').click()

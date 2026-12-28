@@ -92,14 +92,42 @@ function sketch(line){
   points.forEach(([x,y],i)=>{draw('text',{x,y,'text-anchor':'middle',fill:'#204e42','font-size':18}).textContent=labels[i]});
   return svg;
 }
+function designBoard(line){
+  const [caption,...steps]=line.slice(2).split('|');
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  svg.setAttribute('class','design');svg.setAttribute('role','img');
+  svg.setAttribute('aria-label',caption+': '+steps.join(' → '));
+  svg.setAttribute('viewBox',`0 0 360 ${steps.length*76+24}`);
+  svg.style.maxWidth='440px';
+  function ink(tag,attr,text){
+    const el=document.createElementNS(svg.namespaceURI,tag);
+    for(const [k,v] of Object.entries(attr))el.setAttribute(k,v);
+    if(text)el.textContent=text;svg.append(el);
+  }
+  ink('text',{x:14,y:18,fill:'#765629','font-size':14,'font-family':'monospace'},caption);
+  steps.forEach((s,i)=>{
+    const y=30+76*i,[name,note]=s.split(' · ');
+    const colour=i===1?'#925127':'#236254';
+    ink('path',{d:`M14 ${y} q157 -3 332 0 l-1 52 q-155 3 -332 0 Z`,fill:i===1?'#fff1d9':'#edf6ef',stroke:colour,'stroke-width':1.4});
+    ink('text',{x:180,y:y+21,'text-anchor':'middle',fill:colour,'font-family':'monospace','font-size':16},name);
+    ink('text',{x:180,y:y+42,'text-anchor':'middle',fill:'#29433b','font-size':15},note);
+    if(i<steps.length-1)ink('path',{d:`M179 ${y+54} q3 10 0 18 l-5 -6 m5 6 l6 -6`,fill:'none',stroke:'#396355','stroke-width':1.6});
+  });
+  return svg;
+}
 function reading(b){
   const section=E('section',null,'essay');section.append(E('h3',b.title));
+  let target=section;
   for(const line of b.prompt.split('\n')){
+    if(line.startsWith('~ ')){section.append(designBoard(line));continue}
+    if(line.startsWith(':: ')){
+      target=E('details');target.append(E('summary',line.slice(3)));section.append(target);continue;
+    }
     const paper=reference(line);
-    if(paper)section.append(paper);
-    else if(line.startsWith('= ')){const n=E('div',null,'formula');section.append(n);math(n,line.slice(2))}
-    else if(/^[!>]/.test(line))section.append(sketch(line));
-    else section.append(E('p',line));
+    if(paper)target.append(paper);
+    else if(line.startsWith('= ')){const n=E('div',null,'formula');target.append(n);math(n,line.slice(2))}
+    else if(/^[!>]/.test(line))target.append(sketch(line));
+    else target.append(E('p',line));
   }
   return section;
 }
