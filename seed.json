@@ -1876,5 +1876,70 @@
         "explanation": "6.58 × 10¹⁴ operations per second is 658 trillion per second."
       }
     ]
+  },
+  {
+    "id": "course-18",
+    "title": "18 · Behavioural trade-offs in LLM post-training",
+    "topic": "VIII · Behavioural post-training",
+    "status": "available",
+    "glossary": {
+      "Coverage": "Fraction of prompts receiving an answer rather than an abstention.",
+      "Reward hacking": "Improving the measured reward without the improvement it was intended to capture.",
+      "Selective risk": "Error rate among answered prompts, defined for nonzero coverage.",
+      "pass@k": "Probability that at least one of k sampled answers passes the verifier."
+    },
+    "blocks": [
+      {
+        "id": "denominator",
+        "title": "Check the denominator",
+        "type": "quiz",
+        "prompt": "A tool agent receives fewer penalties for invalid calls. What could explain this without better argument formatting?",
+        "options": [
+          "Fewer attempts",
+          "A better parser is guaranteed",
+          "Higher coverage is guaranteed"
+        ],
+        "key": "Fewer attempts",
+        "starter": "",
+        "hints": [
+          "What creates an opportunity to incur a penalty?"
+        ],
+        "explanation": "Fewer calls mean fewer opportunities for a violation. Check required-call recall and errors per attempted call."
+      },
+      {
+        "id": "coverage",
+        "title": "Separate knowledge from abstention",
+        "type": "quiz",
+        "prompt": "Conditional accuracy rose while the policy answered fewer prompts. How would you assess the risk–coverage trade-off?",
+        "options": [
+          "Inspect only successful replies",
+          "Compare at equal coverage",
+          "Reward shorter answers"
+        ],
+        "key": "Compare at equal coverage",
+        "starter": "",
+        "hints": [
+          "Hold the share answered fixed."
+        ],
+        "explanation": "Compare error at the same answer rate; also force answers on matched prompts to probe knowledge."
+      },
+      {
+        "id": "causality",
+        "title": "Identify a training effect",
+        "type": "quiz",
+        "prompt": "A model agrees more often when a user states a strong opinion. What would most directly test whether an agreement bonus caused it?",
+        "options": [
+          "A larger observational benchmark",
+          "A fluency judge",
+          "A paired intervention"
+        ],
+        "key": "A paired intervention",
+        "starter": "",
+        "hints": [
+          "Vary the proposed cause."
+        ],
+        "explanation": "Train matched runs with and without the bonus across seeds. Evaluate on identical prompts with user stance reversed."
+      }
+    ]
   }
 ]

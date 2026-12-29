@@ -63,6 +63,27 @@ class Course(unittest.TestCase):
         case.locator('details > summary').filter(has_text='Check').click()
         expect(case.locator('details').filter(has_text='10.74 ms').first).to_be_visible()
 
+    def test_behaviour_atlas(self):
+        g = self.page
+        g.locator('[data-lesson="course-18"]').click(timeout=2000)
+        essays = g.locator('#editor > .essay')
+        expect(essays).to_have_count(12)
+        self.assertTrue(essays.evaluate_all('els=>els.every(e=>e.querySelector("a") && e.textContent.includes("Test ·"))'))
+        g.get_by_text('Research library',exact=True).click()
+        g.locator('#references input').fill('citation')
+        expect(g.locator('#references a').first).to_be_visible()
+        g.get_by_text('Close',exact=True).click()
+        g.get_by_text('Start attempt',exact=True).click()
+        for i, answer in enumerate(['Fewer attempts','Compare at equal coverage','A paired intervention']):
+            b = g.locator('article').nth(i)
+            b.get_by_text(answer,exact=True).click()
+            b.get_by_text('Check answer',exact=True).click()
+            expect(b.get_by_role('status').filter(has_text='Correct.')).to_be_visible()
+        g.get_by_text('Save attempt',exact=True).click()
+        expect(g.locator('#saveState')).to_contain_text('Saved')
+        g.reload()
+        expect(g.locator('#answer-0')).to_have_value('Fewer attempts')
+
     def test_compute(self):
         g = self.page
         g.locator('[data-lesson="course-17"]').click()
@@ -233,7 +254,7 @@ class Course(unittest.TestCase):
 
     def test_curriculum(self):
         g = self.page
-        self.assertEqual(sorted(l['id'] for l in self.chapters),[f'course-{i:02}' for i in range(1,18)])
+        self.assertEqual(sorted(l['id'] for l in self.chapters),[f'course-{i:02}' for i in range(1,19)])
         for chapter in self.chapters:
             with self.subTest(chapter=chapter['id']):
                 g.locator('[data-lesson="'+chapter['id']+'"]').click()
