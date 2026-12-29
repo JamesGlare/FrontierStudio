@@ -47,6 +47,22 @@ class Course(unittest.TestCase):
         expect(g.locator('article')).to_have_count(0)
         expect(g.locator('.essay .katex').first).to_be_visible()
 
+    def test_kimi_sharding(self):
+        g = self.page
+        g.locator('[data-lesson="course-17"]').click()
+        case = g.locator('#editor > .essay').filter(has_text='Kimi K3.1 Pro')
+        boards = case.locator('svg.design')
+        expect(boards).to_have_count(2, timeout=2200)
+        expect(case.locator('a[href^="https://"]')).to_have_count(4)
+        for term in ('838', '93.13', 'TP8', 'EP16', '8,192', '112', '56'):
+            expect(case).to_contain_text(term)
+        for width in (390, 1280):
+            g.set_viewport_size(dict(width=width,height=870))
+            self.assertTrue(boards.evaluate_all('els=>els.every(e=>[...e.querySelectorAll("text")].every(t=>t.getComputedTextLength()<326))'))
+            self.assertTrue(g.evaluate('document.documentElement.scrollWidth <= innerWidth'))
+        case.locator('details > summary').filter(has_text='Check').click()
+        expect(case.locator('details').filter(has_text='10.74 ms').first).to_be_visible()
+
     def test_compute(self):
         g = self.page
         g.locator('[data-lesson="course-17"]').click()

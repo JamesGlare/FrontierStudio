@@ -147,7 +147,7 @@ function reference(line){
   const id=ref[1],a=E('a',ref[2]+' ↗');
   if(/^\d{4}\.\d{4,5}(?:v\d+)?$/.test(id))a.href='https://arxiv.org/abs/'+id;
   else if(/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/blob\/[0-9a-f]{40}\/[\w./-]+(?:#L\d+(?:-L?\d+)?)?$/.test(id))a.href=id;
-  else if(['https://www.dwarkesh.com/p/notes-on-pretraining-parallelisms','https://www.dwarkesh.com/p/reiner-pope'].includes(id))a.href=id;
+  else if(['https://docs.nvidia.com/pdf/dgx-spod-gb300-ra.pdf','https://developer.nvidia.com/blog/inside-nvidia-blackwell-ultra-the-chip-powering-the-ai-factory-era/','https://huggingface.co/moonshotai/Kimi-K3.1-Pro','https://github.com/NVIDIA/TensorRT-LLM/blob/main/docs/source/deployment-guide/deployment-guide-for-kimi-k3.1-pro-on-trtllm.md','https://www.dwarkesh.com/p/notes-on-pretraining-parallelisms','https://www.dwarkesh.com/p/reiner-pope'].includes(id))a.href=id;
   else return null;
   a.target='_blank';a.rel='noopener noreferrer';return a;
 }
